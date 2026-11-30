@@ -142,8 +142,14 @@ eine Woche, Handzugwagen, TSF, vier Kräfte, Katze, Mülltonne, Ölspur, Heckenb
 | Gerätewart packt | 2,6 |
 | genau so von Hand beladen | 2,6 |
 
-Der Gerätewart spart die Arbeit, nicht die Planung: Ein sorgfältiger Spieler erreicht dasselbe. Beispiel Mülltonnenbrand
-(19 Uhr, Pulverlöscher im Lager): ohne Gerätewart läuft ein Trupp zu Fuß mit dem Löscher, fertig nach 20,9 min; mit
-Gerätewart liegt der Löscher schon auf dem TSF, das TSF fährt, fertig nach 12,0 min. Kommt der Alarm, bevor er gepackt
-hat, packt er den Löscher beim Alarm auf das TSF; das ist bei Alex schneller fertig als die Mannschaft da ist (kein
-Verzug). Nur bei viel Gerät, beim ungeübten Gerätewart oder wenn er erst von zu Hause kommt, verzögert es die Abfahrt.
+Der Gerätewart spart die Arbeit, nicht die Planung: Ein sorgfältiger Spieler erreicht dasselbe. Beispiele bei Alex'
+Stand (Montag 19 Uhr, TSF und Handzugwagen, Geräte wie gekauft im Lager; Zeiten ab Meldung):
+
+| Einsatz | ohne Gerätewart | Gerätewart, Alarm vor dem Packen | Gerätewart, gepackt |
+| --- | --- | --- | --- |
+| Mülltonnenbrand | zu Fuß mit Löscher, ab 144 s, fertig 20,9 min | packt den Löscher aufs TSF (43 s Verzug), ab 232 s, fertig 13,1 min | TSF, ab 189 s, fertig 12,1 min |
+| Ölspur | zu Fuß, fertig 30,6 min | packt um (86 s, davon 41 s Verzug), fertig 24,7 min | TSF, fertig 24,0 min |
+| Katze im Baum | zu Fuß mit Leiter, fertig 8,9 min | wie ohne (kein Umpacken nötig) | TSF, fertig 9,0 min |
+
+Mit einem langsamen, ungeübten Gerätewart (Rechenbeispiel 200 s statt 30 s Grundzeit beim Alarm) kostet das Umpacken
+beim Mülltonnenbrand 213 s; bei der Ölspur lohnt es sich dann nicht mehr, die Leitstelle schickt den Trupp zu Fuß.
