@@ -1,5 +1,15 @@
 # Änderungen
 
+## 0.46.10
+
+- Einsatzspiel: Der Gerätewart belädt und entlädt die Feuerwehrfahrzeuge selbst (Wunsch von Alex, 30.11.2026). Gilt genauso in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet. Konzept: `docs/einsatzspiel/GERAETEWART.md`.
+  - Job `geraetewart` nur für Mitglieder der Feuerwehr; Stellen nach dem Gerätehaus (bis Stufe 2 eine, Stützpunkt zwei, Schwerpunkt drei). Wer den Job schon hatte, ohne in der Feuerwehr zu sein, behält ihn und packt nach dem Eintritt.
+  - Er hält die Beladung auf dem Stand, den die Einsatzarten brauchen (Pflicht, dann optimal, Ladeplätze, Lager), packt nur, wenn es besser wird, Fahrzeug für Fahrzeug mit Packzeit ((90 s + 40 s je Ladeplatz) × Erfahrung × Lehrgänge), und tauscht benutzte Geräte aus der Pflege gegen frische. Neues Feld `s.geraetewart`, Erfahrung `p.packen`, Ereignis `geraetewart`.
+  - Beim Alarm gibt die Leitstelle das passend beladene Fahrzeug heraus; fehlt etwas, packt er um (aus dem Lager oder von einem anderen Fahrzeug). Verzögert das die Abfahrt, steht es als Faktor `umpacken` im Einsatz, Einzelheiten in `plan.umgepackt`.
+  - Neue Lehrgänge: Gerätewart, Gerätewart Fortbildung (zwei Fahrzeuge gleichzeitig), Atemschutzgerätewart, Schlauchwart; sie wirken nur für den Gerätewart.
+  - `einraeumen` mit `{fahrzeug, automatisch: false}` hält ein Fahrzeug fest (`true` gibt es frei); von Hand beladen hält mit Gerätewart ebenfalls fest. Bisherige Aufrufe bleiben gleich.
+  - Ohne Gerätewart ändert sich nichts (Test gegen 0.46.9, Bit für Bit). Mit derselben Beladung von Hand gibt es dieselben Sterne: bequemer, nicht leichter.
+
 ## 0.46.9
 
 - Gekoppelte TrainMe-App (Wunsch von Alex, 30.11.2026): Sie darf jetzt ins App-Protokoll schreiben (`POST /api/lebenswelt/app-protokoll`, Lesen bleibt der vollen Lebenswelt vorbehalten) und die Uhrwerte der eigenen Person für den Fitness-Check holen (`GET /api/lebenswelt/garmin/heute`). Bisher lehnte die Freigabe für TrainMe-Geräte beides mit 403 ab, deshalb kamen weder die Einträge des Pausentimers noch VO2max und Fitnessalter an. Die TrainMe-App hält abgelehnte Einträge auf dem Gerät und schickt sie jetzt nach. In der Fitness-Welt liefert `garmin/heute` wie bisher 403.
