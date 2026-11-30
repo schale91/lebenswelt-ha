@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.46.9
+
+- Gekoppelte TrainMe-App (Wunsch von Alex, 30.11.2026): Sie darf jetzt ins App-Protokoll schreiben (`POST /api/lebenswelt/app-protokoll`, Lesen bleibt der vollen Lebenswelt vorbehalten) und die Uhrwerte der eigenen Person für den Fitness-Check holen (`GET /api/lebenswelt/garmin/heute`). Bisher lehnte die Freigabe für TrainMe-Geräte beides mit 403 ab, deshalb kamen weder die Einträge des Pausentimers noch VO2max und Fitnessalter an. Die TrainMe-App hält abgelehnte Einträge auf dem Gerät und schickt sie jetzt nach. In der Fitness-Welt liefert `garmin/heute` wie bisher 403.
+
 ## 0.46.8
 
 - Neue Einsatzart „Adventskranz in Brand“ (`b_adventskranz`, Freigabe KW 47): Kleinbrand B 1 im Nachbarhaus, nur vom 1. Dezember bis 6. Januar. Mindestens zwei Kräfte mit Kleinlöschgerät, optimal Staffel mit Lüfter, Wärmebildkamera und Rauchverschluss. Ohne Preis: Sie kommt in der Freischaltreihe nach dem Wespenstich an einem 5-Sterne-Tag dran, wie alle Einsatzarten. Gilt genauso in der Fitness-Welt, weil das Handy mit demselben Regelwerk rechnet.

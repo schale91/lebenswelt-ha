@@ -4,7 +4,8 @@
 // mitschickt. Gespeichert wird nur der Hashwert des Schlüssels (Dokument typ "fit_geraet" der Person), je Person und
 // App ein Gerät: Eine neue Kopplung ersetzt die alte derselben App. Widerrufen geht in Alex' Lebenswelt.
 // Apps (ziel): "fit" (Lebenswelt Fit, nur Personen mit Fitness-Welt) und "trainme" (TrainMe-APK, alle Personen;
-// erreicht nur /api/lebenswelt/ich und /api/lebenswelt/trainme…).
+// erreicht nur /api/lebenswelt/ich und /api/lebenswelt/trainme…, dazu Schreiben ins App-Protokoll und die eigenen
+// Uhrwerte für den Fitness-Check).
 
 const CODE_ZEICHEN = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 const CODE_LAENGE = 8
@@ -19,10 +20,18 @@ function zielVon(z) {
   return ZIELE.indexOf(String(z || "")) >= 0 ? String(z) : "fit"
 }
 
-/** Darf ein Gerät dieser App den Pfad aufrufen? TrainMe bekommt nur seine eigenen Routen. */
-function pfadErlaubt(ziel, pfad) {
+/**
+ * Darf ein Gerät dieser App den Pfad aufrufen? TrainMe bekommt nur seine eigenen Routen, dazu (Wunsch von Alex,
+ * 30.11.2026) das Schreiben ins App-Protokoll (nie das Lesen) und die Uhrwerte der eigenen Person für den Fitness-Check.
+ */
+function pfadErlaubt(ziel, pfad, methode) {
   if (zielVon(ziel) !== "trainme") return true
-  return /^\/api\/lebenswelt\/(ich|trainme)(\/|$)/.test(String(pfad || ""))
+  const p = String(pfad || "")
+  const m = String(methode || "GET").toUpperCase()
+  if (/^\/api\/lebenswelt\/(ich|trainme)(\/|$)/.test(p)) return true
+  if (m === "POST" && p === "/api/lebenswelt/app-protokoll") return true
+  if (m === "GET" && p === "/api/lebenswelt/garmin/heute") return true
+  return false
 }
 
 /** Code aus der Eingabe: groß, ohne Leer- und Trennzeichen (der Code selbst enthält kein I, L, O, 0 und 1). */

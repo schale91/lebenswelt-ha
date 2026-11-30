@@ -78,3 +78,13 @@ test("Kopplung je App: ältere Geräte gehören zu Lebenswelt Fit, TrainMe errei
   assert.equal(G.pfadErlaubt("trainme", "/api/lebenswelt/trainmex"), false)
   assert.equal(G.pfadErlaubt("trainme", "/api/lebenswelt/dokumente"), false)
 })
+
+test("TrainMe darf ins App-Protokoll schreiben, aber nicht lesen, und die eigenen Uhrwerte holen", () => {
+  assert.equal(G.pfadErlaubt("trainme", "/api/lebenswelt/app-protokoll", "POST"), true)
+  assert.equal(G.pfadErlaubt("trainme", "/api/lebenswelt/app-protokoll", "GET"), false)
+  assert.equal(G.pfadErlaubt("trainme", "/api/lebenswelt/app-protokoll"), false)
+  assert.equal(G.pfadErlaubt("trainme", "/api/lebenswelt/garmin/heute", "GET"), true)
+  assert.equal(G.pfadErlaubt("trainme", "/api/lebenswelt/garmin/heute", "POST"), false)
+  assert.equal(G.pfadErlaubt("trainme", "/api/lebenswelt/garmin/abgleich", "GET"), false)
+  assert.equal(G.pfadErlaubt("trainme", "/api/lebenswelt/app-protokollx", "POST"), false)
+})
