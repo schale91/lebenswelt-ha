@@ -596,7 +596,10 @@ const ARBEITGEBER = {
   werkstatt: { name: "Kfz-Werkstatt", ort: "werkstatt_dorf", stellen: 2, gebaeude: "werkstatt", ab_stufe: 2 },
   bauhof: { name: "Bauhof", ort: "bauhof", stellen: 2, gebaeude: "bauhof", ab_stufe: 1 },
   deponie: { name: "Entsorgungszentrum", ort: "deponie", stellen: 2, gebaeude: "deponie", ab_stufe: 1 },
-  geraetewart: { name: "Gerätewart an der Feuerwache", ort: "feuerwehrhaus", stellen: 1, sonder: true },
+  // Gerätewart (30.11.2026, Wunsch von Alex): belädt und entlädt die Fahrzeuge der Feuerwehr (GERAETEWART unten). Nur für
+  // Mitglieder der Feuerwehr, rund um die Uhr am Feuerwehrhaus. Stellen nach der Stufe des Gerätehauses: eine bis zur
+  // Grundausstattungsfeuerwehr (bis 2 Stellplätze), zwei an der Stützpunktfeuerwehr (4), drei an der Schwerpunktfeuerwehr (7).
+  geraetewart: { name: "Gerätewart an der Feuerwache", ort: "feuerwehrhaus", stellen: 1, sonder: true, nur_org: "feuerwehr", rund_um_die_uhr: true, stellen_nach: { gebaeude: "geraetehaus", stufen: [1, 1, 1, 2, 3] } },
   busfahrer: { name: "Busfahrer Linie 1", ort: "marktplatz", stellen: 1, sonder: true },
   brieftraeger: { name: "Briefträger", ort: "marktplatz", stellen: 1, sonder: true },
   lieferfahrer: { name: "Lieferfahrer Marsch Mart", ort: "arbeit_laden", stellen: 1, sonder: true },
@@ -760,6 +763,11 @@ const LEHRGAENGE = {
   gf: { org: "feuerwehr", name: "Gruppenführer (NABK)", dauer_h: 72, preis: 1200, voraussetzung: ["tf"] },
   zf: { org: "feuerwehr", name: "Zugführer (NABK)", dauer_h: 96, preis: 2000, voraussetzung: ["gf"] },
   verbandsfuehrer: { org: "feuerwehr", name: "Verbandsführer (NABK)", dauer_h: 120, preis: 3500, voraussetzung: ["zf"] },
+  // Gerätewart (30.11.2026): wirken nur für den, der den Job Gerätewart hat (gw: Wirkung, siehe GERAETEWART)
+  geraetewart: { org: "feuerwehr", name: "Gerätewart (NABK)", dauer_h: 40, preis: 500, voraussetzung: ["tm2"], gw: { packen: 0.85 }, hinweis: "Beladelisten, Prüffristen, Lagerordnung: packt schneller" },
+  geraetewart_fb: { org: "feuerwehr", name: "Gerätewart Fortbildung", dauer_h: 16, preis: 400, voraussetzung: ["geraetewart"], gw: { packen: 0.8, parallel: 2 }, hinweis: "packt noch schneller und zwei Fahrzeuge gleichzeitig" },
+  atemschutzgeraetewart: { org: "feuerwehr", name: "Atemschutzgerätewart", dauer_h: 40, preis: 700, voraussetzung: ["agt"], gw: { atemschutz_pflege_faktor: 0.6 }, hinweis: "Pressluftatmer und Masken sind schneller wieder einsatzbereit" },
+  schlauchwart: { org: "feuerwehr", name: "Schlauchpflege (Schlauchwart)", dauer_h: 8, preis: 200, voraussetzung: ["tm2"], gw: { schlauchpflege_faktor: 0.6 }, hinweis: "benutzte Schläuche sind schneller wieder da" },
   // Polizei
   // Werkstatt und Bauhof: Beruf bei der Einstellung, dazu einzelne Lehrgänge
   kfz: { org: "werkstatt", name: "Kfz-Mechatronikerin/Kfz-Mechatroniker", dauer_h: 0, preis: 0, hinweis: "bei der Einstellung vorhanden" },
@@ -2673,6 +2681,25 @@ const ZEITEN = {
 }
 
 /**
+ * Gerätewart (30.11.2026, Konzept docs/einsatzspiel/GERAETEWART.md). Hat jemand aus der Feuerwehr den Job Gerätewart, hält
+ * er die Beladung der Fahrzeuge selbst auf dem Stand, den die Einsatzarten brauchen, und packt beim Alarm um, wenn das
+ * passende Gerät auf keinem Fahrzeug liegt. Packzeit = (grund_s + je_slot_s × Ladeplätze) × Faktor; Geräte ohne Platzbedarf
+ * zählen mit slot_min. Faktor = Erfahrung × Lehrgänge (LEHRGAENGE[*].gw.packen). Erfahrung: erfahrung_min + (1 −
+ * erfahrung_min) × halb / (halb + Packvorgänge), also 1 am Anfang, 0,8 nach 30 Vorgängen, gegen 0,6. Alle Werte spielwert.
+ */
+const GERAETEWART = {
+  grund_s: 90, // Fahrzeug öffnen, Beladeliste, Fächer prüfen
+  je_slot_s: 40, // je Ladeplatz einräumen oder ausräumen und sichern
+  slot_min: 0.25, // kleine Teile (Kupplungsschlüssel) zählen mindestens so viel
+  alarm_reaktion_s: 30, // beim Alarm, falls er nicht wie alle über den Heimweg zum Gerätehaus kommt
+  alarm_grund_s: 30, // beim Alarm ohne Liste, nur das Nötige
+  alarm_je_slot_s: 25,
+  erfahrung_halb: 30,
+  erfahrung_min: 0.6,
+  parallel: 1, // Fahrzeuge gleichzeitig (Fortbildung: 2)
+}
+
+/**
  * Nachbarhilfe (Spielwerte): Ist für einen ernsten Feuerwehreinsatz so lange niemand frei (nach_min, mindestens die
  * Frist der Einsatzart), alarmiert die Leitstelle die Nachbarfeuerwehr. Sie kommt vom Ortseingang, höchstens max_sterne.
  * Harmlose Einsätze (Katze im Baum) warten weiter auf die eigenen Leute.
@@ -2915,6 +2942,7 @@ module.exports = {
   BERUFE,
   SCHICHTEN,
   ARBEITGEBER,
+  GERAETEWART,
   EINWOHNER,
   MITGLIEDSCHAFTEN,
   FITNESS,

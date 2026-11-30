@@ -1794,6 +1794,8 @@ function plane(R, s, e, alarm, umwelt) {
   const behelfAus = org === "feuerwehr" && behelfAktiv(R, s, "geraetehaus", alarm) ? R.BAU.behelf.ausruecken_s : 0
   const ausruecken = Math.max(0, R.ZEITEN.ausruecken_s + ausbauEffekt(R, s, "ausruecken_s") + (org === "rettungsdienst" ? ausbauEffekt(R, s, "rd_ausruecken_s") : 0) + behelfAus) * 1000
   const amWeg = baustellenAmWeg(R, s, [basis, ort], alarm).concat(sperrungenAmWeg(R, s, [basis, ort], alarm, e.id)).slice(0, 2)
+  // Gerätewart, der beim Alarm umpacken kann (nur Feuerwehr)
+  const gw = org === "feuerwehr" && s.geraetewart ? gwAmAlarm(R, s, alarm) : null
   const mind = art.mindestens || {}
   const opt = art.optimal || {}
   // Vorprüfung: Fehlt Gerät sogar mit allen freien Fahrzeugen und dem ganzen Lager, hilft keine Auswahl (spart die
@@ -1820,6 +1822,7 @@ function plane(R, s, e, alarm, umwelt) {
     if (k.fussFaktor > 1.01) merke("zu_fuss", k.fussFaktor, "Weg zu Fuß: Stiefel, Wetter und Licht")
     if (k.bauVerzug) faktoren.push({ grund: "baustelle", sekunden: Math.round(k.bauVerzug / 1000), text: "Hindernis an der Strecke (" + amWeg.map((b) => b.name).join(", ") + ")" })
     if (behelfAus) faktoren.push({ grund: "behelf", sekunden: behelfAus + R.BAU.behelf.umziehen_s, text: "Behelfsbetrieb wegen Umbau am Gerätehaus" })
+    if (k.umpacken && k.umpacken.verzug_s > 0) faktoren.push({ grund: "umpacken", sekunden: k.umpacken.verzug_s, text: umpackText(R, s, k.umpacken) })
     merke("personen", Math.pow(Math.max(1, (opt.personen || vorhanden) / vorhanden), 0.5), vorhanden + " von optimal " + (opt.personen || vorhanden) + " Einsatzkräften")
     // Warnung der Bevölkerung: Wer die Sirene hört, ist schon draußen, wenn geräumt wird (bei Stromausfall nur mit Akku)
     if (art.warnung && R.SIRENEN) {
@@ -1928,10 +1931,20 @@ function plane(R, s, e, alarm, umwelt) {
       continue
     }
     // Geräte
-    const bestand = {}
-    for (const f of auswahl) addiere(bestand, beladungFrei(f))
-    addiere(bestand, merkmale(R, motor))
-    const mit = zuFuss ? tragen(R, art, lager, bestand, leute.length) : {}
+    const grund = {}
+    for (const f of auswahl) addiere(grund, beladungFrei(f))
+    addiere(grund, merkmale(R, motor))
+    // Mit Gerätewart: zusätzlich die Varianten, in denen er beim Alarm umpackt (sonst nur die eine wie bisher)
+    const varianten = [null]
+    if (gw) for (const v of umpackVarianten(R, s, alarm, art, auswahl, grund, lager, gw)) varianten.push(v)
+    for (const um of varianten) {
+    const bestand = um ? Object.assign({}, um.bestand) : grund
+    let lagerJetzt = lager
+    if (um) {
+      lagerJetzt = Object.assign({}, lager)
+      for (const [id, n] of Object.entries(um.aus_lager)) lagerJetzt[id] = (lagerJetzt[id] || 0) - n
+    }
+    const mit = zuFuss ? tragen(R, art, lagerJetzt, bestand, leute.length) : {}
     addiere(bestand, mit)
     const fehltG = fehlendeGruppen(mind.geraete, bestand)
     const fehltQ = fehlendeQualifikation(mind.qualifikation, leute, alarm)
@@ -1940,7 +1953,17 @@ function plane(R, s, e, alarm, umwelt) {
       continue
     }
     // Zeiten
-    const abfahrt = Math.max.apply(null, trupp.map((b) => b.t)) + (zuFuss ? 0 : ausruecken)
+    let abfahrt = Math.max.apply(null, trupp.map((b) => b.t)) + (zuFuss ? 0 : ausruecken)
+    // Umpacken beim Alarm: Abfahrt erst, wenn der Gerätewart fertig ist und das Fahrzeug rollen kann
+    let umpacken = null
+    if (um) {
+      // Er fängt an, sobald er am Gerätehaus ist (wie alle über den Heimweg; in der Arbeitszeit ist er schon dort)
+      const da = bereit.find((b) => b.p.id === gw.id)
+      const fertig = (da ? da.t : alarm + R.GERAETEWART.alarm_reaktion_s * 1000) + um.ms + (zuFuss ? 0 : ausruecken)
+      const verzug = Math.max(0, fertig - abfahrt)
+      abfahrt += verzug
+      umpacken = { wer: gw.id, zuege: um.zuege, sekunden: Math.round(um.ms / 1000), verzug_s: Math.round(verzug / 1000) }
+    }
     let tempo
     let weg
     if (zuFuss) {
@@ -1963,8 +1986,10 @@ function plane(R, s, e, alarm, umwelt) {
     const fahrzeit = Math.round(((weg * R.METER_JE_EINHEIT) / (tempo * wf)) * zf * fussFaktor * 1000) + bauVerzug
     const eintreffen = abfahrt + fahrzeit
     const kandidat = { auswahl, motor, trupp, leute, bestand, mit, abfahrt, fahrzeit, eintreffen, te, fussFaktor, bauVerzug }
+    if (umpacken) kandidat.umpacken = umpacken
     kandidat.arbeit = arbeitFuer(kandidat)
     kandidaten.push(kandidat)
+    }
   }
   // Wie eine Leitstelle: was am frühesten fertig ist. Liegen mehrere Auswahlen gleichauf (1 Minute oder 8 % der Dauer),
   // die mit weniger Fahrzeugen, dann mit mehr Leuten bis zur optimalen Stärke, dann die frühere.
@@ -1972,7 +1997,8 @@ function plane(R, s, e, alarm, umwelt) {
     let frueh = Infinity
     for (const k of kandidaten) frueh = Math.min(frueh, k.arbeit.arbeitEnde)
     const toleranz = Math.max(MIN, (frueh - alarm) * 0.08)
-    const punkte = (k) => [k.auswahl.length, -Math.min(k.leute.length, opt.personen || 0), k.arbeit.arbeitEnde]
+    // Umpacken beim Alarm nur, wenn es ohne nicht ähnlich schnell geht (bei Gleichstand bleibt alles, wie es ist)
+    const punkte = (k) => (gw ? [k.umpacken ? 1 : 0] : []).concat([k.auswahl.length, -Math.min(k.leute.length, opt.personen || 0), k.arbeit.arbeitEnde])
     for (const k of kandidaten) {
       if (k.arbeit.arbeitEnde > frueh + toleranz) continue
       if (!bester) {
@@ -2020,7 +2046,7 @@ function plane(R, s, e, alarm, umwelt) {
     personenPlan.push({ id: notarzt.fahrer, umgezogen: alarm })
     fahrzeugePlan.push(notarzt.fahrzeug)
   }
-  return {
+  const ergebnis = {
     plan: {
       alarm,
       personen: personenPlan,
@@ -2043,6 +2069,9 @@ function plane(R, s, e, alarm, umwelt) {
       vergeblich,
     },
   }
+  // Der Gerätewart hat umgepackt (wird beim Alarmieren ausgeführt, belege)
+  if (bester.umpacken) ergebnis.plan.umgepackt = bester.umpacken
+  return ergebnis
 }
 
 /**
@@ -2403,6 +2432,13 @@ function belege(R, s, e, bis) {
     const f = s.fahrzeuge.find((q) => q.id === id)
     if (f) f.belegt_bis = Math.max(f.belegt_bis || 0, bis)
   }
+  // Gerätewart: Umpacken beim Alarm ausführen; wer ausrückt, packt nicht weiter, an ausrückenden Fahrzeugen endet die Arbeit
+  if (s.geraetewart) {
+    gwUmpackenAnwenden(R, s, e.plan.umgepackt)
+    gwAbbrechen(s, e.plan.fahrzeuge, e.plan.personen.map((x) => x.id).concat((e.plan.vergeblich || []).map((x) => x.id)))
+    gwWecken(s, bis)
+    for (const v of e.plan.vergeblich || []) gwWecken(s, v.bis)
+  }
 }
 
 function folgen(R, s, e, umwelt) {
@@ -2628,8 +2664,13 @@ function pflege(R, s, e) {
   const art = R.EINSATZARTEN[e.art]
   if (art.org !== "feuerwehr") return
   const ende = e.plan.zurueck
-  const schlauchH = R.ZEITEN.schlauchpflege_h * ausbauFaktor(R, s, "schlauchpflege_faktor")
-  const atemH = R.ZEITEN.atemschutz_pflege_h * ausbauFaktor(R, s, "atemschutz_pflege_faktor")
+  let schlauchH = R.ZEITEN.schlauchpflege_h * ausbauFaktor(R, s, "schlauchpflege_faktor")
+  let atemH = R.ZEITEN.atemschutz_pflege_h * ausbauFaktor(R, s, "atemschutz_pflege_faktor")
+  // Gerätewart mit Lehrgang Schlauchwart oder Atemschutzgerätewart: schneller wieder einsatzbereit
+  if (s.geraetewart) {
+    schlauchH *= gwPflegeFaktor(R, s, "schlauchpflege_faktor", ende)
+    atemH *= gwPflegeFaktor(R, s, "atemschutz_pflege_faktor", ende)
+  }
   const benutzt = {}
   for (const g of (art.mindestens.geraete || []).concat((art.optimal && art.optimal.geraete) || [])) {
     for (const alt of g) {
@@ -2655,6 +2696,7 @@ function pflege(R, s, e) {
     }
     if (rest > 0 && e.plan.mitgenommen[id]) s.pflege.push({ wo: "lager:feuerwehr", geraet: id, anzahl: Math.min(rest, e.plan.mitgenommen[id]), bis: ende + Math.round(h * STD) })
   }
+  // Der Gerätewart tauscht Geräte aus der Pflege gegen frische, sobald das Fahrzeug zurück ist (belege weckt ihn dann)
 }
 
 /** Lehrgänge abschließen und abgelaufene Pflege entfernen, die bis `t` vorbei sind. */
@@ -2697,6 +2739,8 @@ function naechstesEreignis(R, s, bis, vorher) {
   for (const b of s.baustellen || []) nimm(b.ende, "bau", 3, b.id)
   for (const [tag, d] of Object.entries(s.tage || {})) if (!d.abgerechnet) nimm(tagesende(tag), "tag", 4, tag)
   if (s.training_naechster) nimm(s.training_naechster, "training", 6, "")
+  // Gerätewart: nur, wenn es einen gibt (sonst kein Feld und kein Ereignis)
+  if (s.geraetewart && s.geraetewart.naechste !== null && s.geraetewart.naechste !== undefined) nimm(s.geraetewart.naechste, "geraetewart", 7, "")
   // Solange ein Einsatz wartet: zu jeder vollen Minute neu alarmieren (festes Raster, damit Teilrechnungen gleich bleiben)
   if (raster) {
     nimm(Math.floor(vorher / raster) * raster + raster, "warten", 5, "")
@@ -2721,6 +2765,8 @@ function fortschreiben(stand, bis, umwelt, R) {
   naechsteFreischaltung(R, s)
   // eine Millisekunde nach dem letzten Stand, damit das Kaufbuch sie auch direkt nach einem Kauf noch als neu sieht
   erstatteEinsatzarten(R, s, s.bis + 1)
+  // Gerätewart (30.11.2026): Gibt es einen und noch kein Feld (älterer Stand, Job vor dieser Version), schaut er gleich nach
+  if (!s.geraetewart) gwAnstossen(R, s)
   if (bis <= s.bis) return s
   const roh = umwelt || ((t) => wetterBei(null, t))
   const wetter = (t) => wetterGestreut(s, roh(t), t)
@@ -2768,8 +2814,12 @@ function fortschreiben(stand, bis, umwelt, R) {
       e.grund = e.grund || "Keine Einsatzkraft verfügbar."
       e.ende = e.verfall
       meldePartner(s, e)
+    } else if (ev.typ === "geraetewart") {
+      geraetewartTakt(R, s, ev.t)
     } else if (ev.typ === "tag") {
       tagesabschluss(R, s, ev.id)
+      // Neue Einsatzart: Der Gerätewart prüft die Beladung
+      gwWecken(s, ev.t)
     } else if (ev.typ === "training") {
       training(R, s, ev.t)
     } else if (ev.typ === "bau") {
@@ -2786,6 +2836,7 @@ function fortschreiben(stand, bis, umwelt, R) {
       fertigstellen(R, s, b, ev.t)
       // Ein fertiges Gebäude kann ein Meilenstein der Reihe sein: Guthaben gleich einlösen
       reiheWeiter(R, s, ev.t)
+      gwWecken(s, ev.t)
     } else {
       const e = s.laufend.find((x) => x.id === ev.id)
       if (ev.typ === "eintreffen") folgen(R, s, e, wetter)
@@ -2797,6 +2848,558 @@ function fortschreiben(stand, bis, umwelt, R) {
   reiheWeiter(R, s, bis)
   naechsteFreischaltung(R, s)
   return s
+}
+
+// ---------- Gerätewart (30.11.2026, docs/einsatzspiel/GERAETEWART.md) ----------
+//
+// Hat jemand aus der Feuerwehr den Job Gerätewart, belädt und entlädt er die Fahrzeuge selbst: Er rechnet eine
+// Sollbeladung für die Einsatzarten (gwSoll), packt sie nur, wenn sie besser ist als die jetzige (gwWertung), Fahrzeug
+// für Fahrzeug mit echter Packzeit (s.geraetewart.arbeit, Ereignis "geraetewart"), und packt beim Alarm um, wenn das
+// Nötige auf keinem Fahrzeug liegt (plane, Faktor "umpacken"). Ohne Gerätewart gibt es kein Feld und kein Ereignis:
+// Alles bleibt wie bisher. Festgehaltene Fahrzeuge (automatisch: false) fasst er nicht an.
+
+/** Gerätewarte, die packen: Job Gerätewart und Mitglied der Feuerwehr. */
+function geraetewarte(R, s) {
+  if (!R.GERAETEWART || !R.ARBEITGEBER || !R.ARBEITGEBER.geraetewart) return []
+  return (s.personal || []).filter((p) => p.beruf === "dorf" && p.arbeitgeber === "geraetewart" && istMitglied(p, "feuerwehr"))
+}
+
+/** Wirkung der Gerätewart-Lehrgänge einer Person: packen (Faktor), parallel, schlauchpflege_faktor, atemschutz_pflege_faktor. */
+function gwLehrgaenge(R, p, t) {
+  const w = { packen: 1, parallel: R.GERAETEWART.parallel || 1, schlauchpflege_faktor: 1, atemschutz_pflege_faktor: 1 }
+  for (const [id, l] of Object.entries(R.LEHRGAENGE)) {
+    if (!l.gw || !hatLehrgang(p, id, t)) continue
+    if (l.gw.packen) w.packen *= l.gw.packen
+    if (l.gw.parallel) w.parallel = Math.max(w.parallel, l.gw.parallel)
+    if (l.gw.schlauchpflege_faktor) w.schlauchpflege_faktor = Math.min(w.schlauchpflege_faktor, l.gw.schlauchpflege_faktor)
+    if (l.gw.atemschutz_pflege_faktor) w.atemschutz_pflege_faktor = Math.min(w.atemschutz_pflege_faktor, l.gw.atemschutz_pflege_faktor)
+  }
+  return w
+}
+
+/** Faktor auf die Packzeit: Erfahrung (abnehmender Ertrag) mal Lehrgänge. */
+function packFaktor(R, p, t) {
+  const G = R.GERAETEWART
+  const n = p.packen || 0
+  return (G.erfahrung_min + ((1 - G.erfahrung_min) * G.erfahrung_halb) / (G.erfahrung_halb + n)) * gwLehrgaenge(R, p, t).packen
+}
+
+/** Ladeplätze einer Geräteliste für die Packzeit (kleine Teile zählen mit slot_min). */
+function packSlots(R, liste) {
+  let n = 0
+  for (const [id, k] of Object.entries(liste || {})) if (R.GERAETE[id] && k > 0) n += Math.max(R.GERAETEWART.slot_min, R.GERAETE[id].slots) * k
+  return n
+}
+
+/** Packzeit in Sekunden für so viele Ladeplätze; alarm: schnell beim Alarm. */
+function packSekunden(R, p, t, slots, alarm) {
+  const G = R.GERAETEWART
+  const roh = alarm ? G.alarm_grund_s + G.alarm_je_slot_s * slots : G.grund_s + G.je_slot_s * slots
+  return Math.round(roh * packFaktor(R, p, t))
+}
+
+/** Pflegefaktor durch einen Gerätewart mit Lehrgang (Schlauchwart, Atemschutzgerätewart), sonst 1. */
+function gwPflegeFaktor(R, s, art, t) {
+  let f = 1
+  for (const p of geraetewarte(R, s)) f = Math.min(f, gwLehrgaenge(R, p, t)[art])
+  return f
+}
+
+/** Den Gerätewart zu einem Zeitpunkt wecken (frühestens dann prüft er die Beladung neu). */
+function gwWecken(s, t) {
+  const G = s.geraetewart
+  if (!G || !(t >= 0)) return
+  G.naechste = G.naechste === null || G.naechste === undefined ? t : Math.min(G.naechste, t)
+}
+
+/** Nach einer Änderung von außen (Kauf, Job, Beladung von Hand): Gerätewart-Feld anlegen und jetzt prüfen lassen. */
+function gwAnstossen(R, s) {
+  if (!s.geraetewart) {
+    if (!geraetewarte(R, s).length) return
+    s.geraetewart = { arbeit: [], naechste: null }
+  }
+  gwWecken(s, s.bis)
+}
+
+/** Packarbeit an Fahrzeugen oder einer Person abbrechen (Alarm, Festhalten); das Fahrzeug behält, was schon drauf ist. */
+function gwAbbrechen(s, fahrzeuge, personen) {
+  const G = s.geraetewart
+  if (!G || !G.arbeit.length) return
+  G.arbeit = G.arbeit.filter((a) => fahrzeuge.indexOf(a.fahrzeug) < 0 && personen.indexOf(a.wer) < 0)
+}
+
+/** Feuerwehr-Einsatzarten, die kommen können: übernommene und ihre Folgeeinsätze (Reihenfolge des Regelwerks). */
+function gwArten(R, s) {
+  const dabei = {}
+  const offen = Object.keys(s.einsatzarten || {})
+  while (offen.length) {
+    const id = offen.shift()
+    const a = R.EINSATZARTEN[id]
+    if (!a || dabei[id]) continue
+    dabei[id] = true
+    for (const f of a.folge || []) offen.push(f)
+    if (a.zufall && a.zufall.folge_bei_echt) offen.push(a.zufall.folge_bei_echt)
+  }
+  return Object.keys(R.EINSATZARTEN).filter((id) => dabei[id] && R.EINSATZARTEN[id].org === "feuerwehr" && !R.EINSATZARTEN[id].baustelle)
+}
+
+const istMotor = (R, f) => !R.FAHRZEUGE[f.typ].gezogen && !R.FAHRZEUGE[f.typ].anhaenger && R.FAHRZEUGE[f.typ].tempo_kmh > 6
+
+/** Slots einer Beladung (nur Geräte). */
+function slotsVon(R, liste) {
+  let n = 0
+  for (const [id, k] of Object.entries(liste)) if (R.GERAETE[id]) n += R.GERAETE[id].slots * k
+  return n
+}
+
+/**
+ * Wie gut eine Beladung die Einsatzarten abdeckt, so wie die Leitstelle disponiert (bis zu drei Fahrzeuge zusammen,
+ * Anhänger nur mit Zugfahrzeug): je Art 1000 für die Pflicht, 10 je erfüllter optimaler Gruppe, minus 1 je Fahrzeug;
+ * ohne Pflicht 10 je erfüllter Pflichtgruppe. beladungen: Fahrzeug-ID → verfügbare Geräte.
+ */
+function gwWertung(R, s, t, fahrzeuge, beladungen, arten) {
+  const mengen = []
+  for (const auswahl of teilmengen(fahrzeuge, 3)) {
+    if (!auswahl.length) continue
+    const motor = auswahl.filter((f) => istMotor(R, f))
+    if (auswahl.some((a) => R.FAHRZEUGE[a.typ].anhaenger && !motor.some((f) => (R.FAHRZEUGE[a.typ].voraussetzung_fahrzeug || []).indexOf(f.typ) >= 0))) continue
+    const b = {}
+    for (const f of auswahl) addiere(b, beladungen[f.id] || {})
+    addiere(b, merkmale(R, motor))
+    mengen.push({ b, n: auswahl.length })
+  }
+  let summe = 0
+  for (const id of arten) {
+    const a = R.EINSATZARTEN[id]
+    const mind = (a.mindestens && a.mindestens.geraete) || []
+    const opt = (a.optimal && a.optimal.geraete) || []
+    let best = 0
+    for (const m of mengen) {
+      const fm = fehlendeGruppen(mind, m.b).length
+      const w = fm ? 10 * (mind.length - fm) : 1000 + 10 * (opt.length - fehlendeGruppen(opt, m.b).length) - m.n
+      if (w > best) best = w
+    }
+    summe += best
+  }
+  return summe
+}
+
+/**
+ * Sollbeladung der automatisch beladenen Fahrzeuge auf der Wache: Fahrzeug-ID → verfügbare Geräte. Zuerst die Pflicht
+ * jeder Einsatzart, möglichst ganz auf einem Fahrzeug (das, auf dem am wenigsten dazukommt), dann Pflicht und optimale
+ * Ausstattung zusammen. Was sonst schon auf einem Fahrzeug liegt und nicht gebraucht wird, bleibt dort, solange Platz
+ * ist. Geräte in der Pflege zählen nicht (sie kommen ins Lager). Hängt nur von den Mengen ab, nicht davon, wo etwas
+ * gerade liegt, damit der Gerätewart nicht hin und her packt.
+ */
+function gwSoll(R, s, t, arten) {
+  const org = "feuerwehr"
+  const alle = s.fahrzeuge.filter((f) => R.FAHRZEUGE[f.typ] && R.FAHRZEUGE[f.typ].org === org && frei(f, t))
+  const auto = alle.filter((f) => f.automatisch !== false)
+  if (!auto.length) return null
+  const pool = bestandVon(s, "lager:" + org, (s.lager && s.lager[org]) || {}, t)
+  for (const f of auto) addiere(pool, bestandVon(s, f.id, f.beladung, t))
+  const fest = {}
+  for (const f of alle) if (f.automatisch === false) addiere(fest, bestandVon(s, f.id, f.beladung, t))
+  addiere(fest, merkmale(R, alle.filter((f) => istMotor(R, f))))
+  const rang = (f) => (R.FAHRZEUGE[f.typ].gezogen ? 2 : R.FAHRZEUGE[f.typ].anhaenger ? 1 : 0)
+  const reihe = auto.slice().sort((a, b) => rang(a) - rang(b) || R.FAHRZEUGE[b.typ].slots - R.FAHRZEUGE[a.typ].slots || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const L = {}
+  const belegt = {}
+  for (const f of reihe) {
+    L[f.id] = {}
+    belegt[f.id] = 0
+  }
+  const genutzt = {}
+  const passt = (f, D) => {
+    const neu = Object.assign({}, L[f.id])
+    const extra = {}
+    for (const [id, n] of Object.entries(D)) {
+      if (n > (neu[id] || 0)) {
+        extra[id] = n - (neu[id] || 0)
+        neu[id] = n
+      }
+    }
+    for (const [id, n] of Object.entries(extra)) if ((genutzt[id] || 0) + n > (pool[id] || 0)) return null
+    const x = slotsVon(R, extra)
+    if (belegt[f.id] + x > R.FAHRZEUGE[f.typ].slots + 1e-9) return null
+    return { neu, extra, x }
+  }
+  const zuweisen = (D) => {
+    if (!Object.keys(D).length) return true
+    let best = null
+    for (const f of reihe) {
+      const r = passt(f, D)
+      if (!r) continue
+      if (!best || r.x < best.r.x - 1e-9) best = { f, r }
+    }
+    if (!best) return false
+    L[best.f.id] = best.r.neu
+    belegt[best.f.id] += best.r.x
+    addiere(genutzt, best.r.extra)
+    return true
+  }
+  const maxVon = (liste) => {
+    const m = {}
+    for (const alt of liste) for (const [id, n] of Object.entries(alt)) m[id] = Math.max(m[id] || 0, n)
+    return m
+  }
+  // Je Gruppe die Alternative mit den wenigsten Ladeplätzen, die es überhaupt gibt; was festgehaltene Fahrzeuge oder
+  // Fahrzeugmerkmale schon abdecken, braucht er nicht
+  const waehle = (gruppen) => {
+    const aus = []
+    for (const g of gruppen || []) {
+      if (!fehlendeGruppen([g], fest).length) continue
+      let best = null
+      for (const alt of g) {
+        if (!Object.entries(alt).every(([id, n]) => R.GERAETE[id] && (pool[id] || 0) >= n)) continue
+        const x = slotsVon(R, alt)
+        if (!best || x < best.x) best = { alt, x }
+      }
+      if (best) aus.push(best.alt)
+    }
+    return aus
+  }
+  const bedarf = arten.map((id) => {
+    const a = R.EINSATZARTEN[id]
+    return { mind: waehle(a.mindestens && a.mindestens.geraete), opt: waehle(a.optimal && a.optimal.geraete) }
+  })
+  for (const b of bedarf) if (!zuweisen(maxVon(b.mind))) for (const alt of b.mind) zuweisen(alt)
+  for (const b of bedarf) if (b.opt.length && !zuweisen(maxVon(b.mind.concat(b.opt)))) for (const alt of b.opt) zuweisen(alt)
+  // Was nicht gebraucht wird, bleibt liegen, wo es ist
+  const rest = {}
+  for (const id of Object.keys(pool)) rest[id] = pool[id] - (genutzt[id] || 0)
+  const platzFuer = (f, id) => {
+    const sl = R.GERAETE[id] ? R.GERAETE[id].slots : 0
+    return sl > 0 ? Math.floor((R.FAHRZEUGE[f.typ].slots - belegt[f.id] + 1e-9) / sl) : Infinity
+  }
+  for (const f of reihe) {
+    const da = bestandVon(s, f.id, f.beladung, t)
+    for (const id of Object.keys(da).sort()) {
+      const k = Math.min(da[id] - (L[f.id][id] || 0), rest[id] || 0, platzFuer(f, id))
+      if (k > 0) {
+        L[f.id][id] = (L[f.id][id] || 0) + k
+        belegt[f.id] += k * (R.GERAETE[id] ? R.GERAETE[id].slots : 0)
+        rest[id] -= k
+      }
+    }
+  }
+  // Passt der Rest nicht ins Lager, kommt er auf ein Fahrzeug mit Platz (große Teile zuerst)
+  const geb = gebaeudeVon(R, org)
+  const lagerMax = R.GEBAEUDE[geb][s.gebaeude[geb] || 0].lager_slots
+  let lager = slotsVon(R, rest)
+  for (const p of s.pflege) if (p.bis > t && (p.wo === "lager:" + org || auto.some((f) => f.id === p.wo)) && R.GERAETE[p.geraet]) lager += R.GERAETE[p.geraet].slots * p.anzahl
+  if (lager > lagerMax + 1e-9) {
+    const ids = Object.keys(rest).filter((id) => rest[id] > 0 && R.GERAETE[id] && R.GERAETE[id].slots > 0).sort((a, b) => R.GERAETE[b].slots - R.GERAETE[a].slots || (a < b ? -1 : 1))
+    for (const id of ids) {
+      for (const f of reihe) {
+        if (lager <= lagerMax + 1e-9) break
+        const k = Math.min(rest[id], platzFuer(f, id), Math.ceil((lager - lagerMax - 1e-9) / R.GERAETE[id].slots))
+        if (k > 0) {
+          L[f.id][id] = (L[f.id][id] || 0) + k
+          belegt[f.id] += k * R.GERAETE[id].slots
+          rest[id] -= k
+          lager -= k * R.GERAETE[id].slots
+        }
+      }
+    }
+  }
+  return { soll: L, reihe, alle }
+}
+
+/** Was auf ein Fahrzeug muss und was runter (Geräte in der Pflege immer runter, ins Lager zur Pflege). */
+function gwUnterschied(s, f, soll, t) {
+  const ein = {}
+  const aus = {}
+  const ids = Object.keys(Object.assign({}, f.beladung, soll)).sort()
+  for (const id of ids) {
+    const ist = f.beladung[id] || 0
+    const pf = Math.min(ist, inPflege(s, f.id, id, t))
+    const da = ist - pf
+    const z = soll[id] || 0
+    if (z > da) ein[id] = z - da
+    const runter = pf + Math.max(0, da - z)
+    if (runter > 0) aus[id] = runter
+  }
+  return { ein, aus }
+}
+
+/** Pflege-Einträge von einem Ort an einen anderen umhängen (Gerät in der Pflege zieht mit um). */
+function pflegeUmhaengen(s, von, nach, id, n, t) {
+  let rest = n
+  for (const p of s.pflege) {
+    if (rest <= 0) break
+    if (p.wo !== von || p.geraet !== id || p.bis <= t) continue
+    if (p.anzahl <= rest) {
+      p.wo = nach
+      rest -= p.anzahl
+    } else {
+      p.anzahl -= rest
+      s.pflege.push({ wo: nach, geraet: id, anzahl: rest, bis: p.bis })
+      rest = 0
+    }
+  }
+  return n - rest
+}
+
+/**
+ * Eine Packarbeit abschließen: erst ausräumen (Pflege zuerst, so weit das Lager reicht), dann einräumen, so weit Platz
+ * auf dem Fahrzeug ist. trocken: nur zählen, wie viele Teile sich bewegen würden (vor dem Anfangen).
+ */
+function gwFertig(R, s, a, t, trocken) {
+  const f = s.fahrzeuge.find((x) => x.id === a.fahrzeug)
+  const p = s.personal.find((x) => x.id === a.wer)
+  if (!f || !p) return 0
+  const org = "feuerwehr"
+  const L = (s.lager && s.lager[org]) || {}
+  const geb = gebaeudeVon(R, org)
+  const lagerMax = R.GEBAEUDE[geb][s.gebaeude[geb] || 0].lager_slots
+  const lagerFrei = bestandVon(s, "lager:" + org, L, t)
+  let raum = lagerMax - lagerSlots(R, s, org)
+  for (const [id, n] of Object.entries(a.ein)) raum += Math.min(n, lagerFrei[id] || 0) * (R.GERAETE[id] ? R.GERAETE[id].slots : 0)
+  let belegt = fahrzeugSlots(R, f)
+  const runter = []
+  for (const id of Object.keys(a.aus).sort()) {
+    const sl = R.GERAETE[id] ? R.GERAETE[id].slots : 0
+    let k = Math.min(a.aus[id], f.beladung[id] || 0)
+    if (sl > 0) k = Math.min(k, Math.max(0, Math.floor((raum + 1e-9) / sl)))
+    if (k <= 0) continue
+    runter.push([id, k])
+    raum -= k * sl
+    belegt -= k * sl
+  }
+  const rauf = []
+  for (const id of Object.keys(a.ein).sort()) {
+    const sl = R.GERAETE[id] ? R.GERAETE[id].slots : 0
+    const zurueck = (runter.find((x) => x[0] === id) || [id, 0])[1] - Math.min((runter.find((x) => x[0] === id) || [id, 0])[1], inPflege(s, f.id, id, t))
+    let k = Math.min(a.ein[id], (lagerFrei[id] || 0) + zurueck)
+    if (sl > 0) k = Math.min(k, Math.max(0, Math.floor((R.FAHRZEUGE[f.typ].slots - belegt + 1e-9) / sl)))
+    if (k <= 0) continue
+    rauf.push([id, k])
+    belegt += k * sl
+  }
+  if (trocken) return runter.length + rauf.length
+  s.lager[org] = L
+  for (const [id, k] of runter) {
+    // Was in der Pflege ist, zuerst: Es geht mit ins Lager (zur Schlauchwäsche, Atemschutzwerkstatt)
+    pflegeUmhaengen(s, f.id, "lager:" + org, id, Math.min(k, inPflege(s, f.id, id, t)), t)
+    f.beladung[id] -= k
+    if (!f.beladung[id]) delete f.beladung[id]
+    L[id] = (L[id] || 0) + k
+  }
+  for (const [id, k] of rauf) {
+    L[id] -= k
+    if (!L[id]) delete L[id]
+    f.beladung[id] = (f.beladung[id] || 0) + k
+  }
+  p.packen = (p.packen || 0) + 1
+  return runter.length + rauf.length
+}
+
+/**
+ * Der Gerätewart schaut nach: fertige Arbeit abschließen, abbrechen, was nicht mehr geht, neue Arbeit anfangen, wenn die
+ * Sollbeladung besser ist als die jetzige, und den nächsten Zeitpunkt merken, an dem sich etwas ändern kann.
+ */
+function geraetewartTakt(R, s, t) {
+  const gws = geraetewarte(R, s)
+  const G = s.geraetewart
+  if (!G) return
+  if (!gws.length) {
+    G.arbeit = []
+    G.naechste = null
+    return
+  }
+  for (const a of G.arbeit) if (a.bis <= t) gwFertig(R, s, a, t)
+  G.arbeit = G.arbeit.filter((a) => {
+    if (a.bis <= t) return false
+    const f = s.fahrzeuge.find((x) => x.id === a.fahrzeug)
+    const p = gws.find((x) => x.id === a.wer)
+    return Boolean(f && f.automatisch !== false && frei(f, t) && p && verfuegbar(p, t))
+  })
+  const platz = []
+  for (const p of gws) {
+    if (!verfuegbar(p, t)) continue
+    const n = gwLehrgaenge(R, p, t).parallel - G.arbeit.filter((a) => a.wer === p.id).length
+    for (let i = 0; i < n; i++) platz.push(p)
+  }
+  if (platz.length) {
+    const arten = gwArten(R, s)
+    const r = gwSoll(R, s, t, arten)
+    if (r) {
+      const ist = {}
+      const neu = {}
+      for (const f of r.alle) {
+        ist[f.id] = bestandVon(s, f.id, f.beladung, t)
+        neu[f.id] = f.automatisch === false ? ist[f.id] : r.soll[f.id]
+      }
+      const vorher = gwWertung(R, s, t, r.alle, ist, arten)
+      const nachher = gwWertung(R, s, t, r.alle, neu, arten)
+      // Neu gepackt wird nur, wenn es besser wird; Geräte in der Pflege tauscht er immer gegen frische aus dem Lager
+      const auftraege = []
+      for (const f of r.reihe) {
+        if (G.arbeit.some((a) => a.fahrzeug === f.id)) continue
+        let u = gwUnterschied(s, f, r.soll[f.id], t)
+        if (!(nachher > vorher)) {
+          // Nicht besser: nur Geräte aus der Pflege gegen frische tauschen
+          const tausch = { ein: {}, aus: {}, tausch: true }
+          for (const id of Object.keys(u.aus)) {
+            const pf = Math.min(f.beladung[id] || 0, inPflege(s, f.id, id, t))
+            if (pf > 0) tausch.ein[id] = tausch.aus[id] = pf
+          }
+          u = tausch
+        }
+        if (!Object.keys(u.ein).length && !Object.keys(u.aus).length) continue
+        auftraege.push({ f, u, zuerst: Object.keys(u.aus).length ? 0 : 1 })
+      }
+      auftraege.sort((a, b) => a.zuerst - b.zuerst)
+      const lagerFrei = bestandVon(s, "lager:feuerwehr", (s.lager && s.lager.feuerwehr) || {}, t)
+      for (const x of auftraege) {
+        if (!platz.length) break
+        // Einräumen nur, was jetzt im Lager liegt; der Rest kommt, wenn ein anderes Fahrzeug ausgeräumt ist
+        const ein = {}
+        for (const [id, n] of Object.entries(x.u.ein)) {
+          const k = Math.min(n, lagerFrei[id] || 0)
+          if (k > 0) {
+            ein[id] = k
+            lagerFrei[id] -= k
+          }
+        }
+        // Beim reinen Tausch geht nur runter, was gleich ersetzt wird
+        const aus = x.u.tausch ? Object.assign({}, ein) : x.u.aus
+        if (!gwFertig(R, s, { fahrzeug: x.f.id, wer: platz[0].id, ein, aus }, t, true)) continue
+        const p = platz.shift()
+        const slots = packSlots(R, ein) + packSlots(R, aus)
+        G.arbeit.push({ fahrzeug: x.f.id, wer: p.id, ab: t, bis: t + packSekunden(R, p, t, slots, false) * 1000, ein, aus })
+      }
+    }
+  }
+  // Wann sich wieder etwas ändern kann: Arbeit fertig, Person oder Fahrzeug wieder frei, Pflege vorbei
+  let n = null
+  const nimm = (x) => {
+    if (x > t && (n === null || x < n)) n = x
+  }
+  for (const a of G.arbeit) nimm(a.bis)
+  for (const p of gws) {
+    nimm(p.belegt_bis || 0)
+    if (p.lehrgang_laeuft) nimm(p.lehrgang_laeuft.bis)
+    if (p.krankenhaus) nimm(p.krankenhaus.bis)
+  }
+  for (const f of s.fahrzeuge) if (R.FAHRZEUGE[f.typ] && R.FAHRZEUGE[f.typ].org === "feuerwehr") nimm(f.belegt_bis || 0)
+  for (const p of s.pflege) nimm(p.bis)
+  G.naechste = n
+}
+
+/** Ein Gerätewart, der beim Alarm umpacken kann (nicht im Einsatz, Lehrgang oder Krankenhaus), sonst null. */
+function gwAmAlarm(R, s, t) {
+  const p = geraetewarte(R, s).find((x) => verfuegbar(x, t))
+  return p || null
+}
+
+/**
+ * Umpacken beim Alarm: Was der Auswahl fehlt (Pflicht, dann optimal), holt der Gerätewart aus dem Lager oder von einem
+ * anderen Fahrzeug auf der Wache auf die Fahrzeuge der Auswahl, soweit Platz ist. Liefert bis zu zwei Varianten (nur
+ * Pflicht; Pflicht und optimal) mit {zuege, slots, bestand, aus_lager, ms}.
+ */
+function umpackVarianten(R, s, t, art, auswahl, bestand, lager, gw) {
+  const ziele = auswahl.filter((f) => f.automatisch !== false).map((f) => ({ f, platz: R.FAHRZEUGE[f.typ].slots - fahrzeugSlots(R, f) }))
+  if (!ziele.some((z) => z.platz > 1e-9)) return []
+  const quellen = [{ wo: "lager", da: Object.assign({}, lager) }]
+  for (const f of s.fahrzeuge) {
+    if (auswahl.indexOf(f) >= 0 || f.automatisch === false || !R.FAHRZEUGE[f.typ] || R.FAHRZEUGE[f.typ].org !== "feuerwehr" || !frei(f, t)) continue
+    quellen.push({ wo: f.id, da: bestandVon(s, f.id, f.beladung, t) })
+  }
+  const mind = (art.mindestens && art.mindestens.geraete) || []
+  const opt = (art.optimal && art.optimal.geraete) || []
+  const versuch = (mitOpt) => {
+    const b = Object.assign({}, bestand)
+    const z = ziele.map((x) => ({ f: x.f, platz: x.platz }))
+    const q = quellen.map((x) => ({ wo: x.wo, da: Object.assign({}, x.da) }))
+    const zuege = []
+    let slots = 0
+    const gruppen = mind.map((g) => [g, true]).concat(mitOpt ? opt.map((g) => [g, false]) : [])
+    for (const [g, pflicht] of gruppen) {
+      if (!fehlendeGruppen([g], b).length) continue
+      let ok = false
+      const alts = g.map((alt) => ({ alt, x: Object.entries(alt).reduce((n, [id, k]) => n + (R.GERAETE[id] ? R.GERAETE[id].slots * Math.max(0, k - (b[id] || 0)) : Infinity), 0) })).sort((x, y) => x.x - y.x)
+      for (const { alt } of alts) {
+        const noetig = Object.entries(alt).map(([id, k]) => [id, Math.max(0, k - (b[id] || 0))]).filter(([, k]) => k > 0)
+        if (noetig.some(([id]) => !R.GERAETE[id])) continue
+        if (noetig.some(([id, k]) => q.reduce((n, x) => n + (x.da[id] || 0), 0) < k)) continue
+        // Platz auf den Fahrzeugen der Auswahl (erstes mit Platz)
+        const z2 = z.map((x) => ({ f: x.f, platz: x.platz }))
+        const plan = []
+        let passt = true
+        for (const [id, k] of noetig) {
+          for (let i = 0; i < k && passt; i++) {
+            const ziel = z2.find((x) => x.platz + 1e-9 >= R.GERAETE[id].slots)
+            if (!ziel) passt = false
+            else {
+              ziel.platz -= R.GERAETE[id].slots
+              plan.push([id, ziel.f.id])
+            }
+          }
+        }
+        if (!passt) continue
+        for (let i = 0; i < z.length; i++) z[i].platz = z2[i].platz
+        for (const [id, nach] of plan) {
+          const quelle = q.find((x) => (x.da[id] || 0) > 0)
+          quelle.da[id] -= 1
+          const zug = zuege.find((x) => x.geraet === id && x.von === quelle.wo && x.nach === nach)
+          if (zug) zug.anzahl += 1
+          else zuege.push({ geraet: id, anzahl: 1, von: quelle.wo, nach })
+          b[id] = (b[id] || 0) + 1
+          slots += Math.max(R.GERAETEWART.slot_min, R.GERAETE[id].slots)
+        }
+        ok = true
+        break
+      }
+      if (!ok && pflicht) return null
+    }
+    if (!zuege.length) return null
+    const ausLager = {}
+    for (const x of zuege) if (x.von === "lager") ausLager[x.geraet] = (ausLager[x.geraet] || 0) + x.anzahl
+    return { zuege, slots, bestand: b, aus_lager: ausLager, ms: packSekunden(R, gw, t, slots, true) * 1000 }
+  }
+  const aus = []
+  const nurPflicht = fehlendeGruppen(mind, bestand).length ? versuch(false) : null
+  if (nurPflicht) aus.push(nurPflicht)
+  const alles = opt.length ? versuch(true) : null
+  if (alles && !(nurPflicht && alles.zuege.length === nurPflicht.zuege.length)) aus.push(alles)
+  return aus
+}
+
+/** Umpacken beim Alarm ausführen (einmal je Plan): Geräte wandern, Packarbeit an den Fahrzeugen und am Gerätewart endet. */
+function gwUmpackenAnwenden(R, s, u) {
+  if (!u || u.erledigt) return
+  u.erledigt = true
+  const L = (s.lager.feuerwehr = s.lager.feuerwehr || {})
+  const beteiligt = []
+  for (const z of u.zuege) {
+    if (z.von === "lager") {
+      L[z.geraet] = (L[z.geraet] || 0) - z.anzahl
+      if (L[z.geraet] <= 0) delete L[z.geraet]
+    } else {
+      const f = s.fahrzeuge.find((x) => x.id === z.von)
+      if (f) {
+        f.beladung[z.geraet] = (f.beladung[z.geraet] || 0) - z.anzahl
+        if (f.beladung[z.geraet] <= 0) delete f.beladung[z.geraet]
+        beteiligt.push(f.id)
+      }
+    }
+    const n = s.fahrzeuge.find((x) => x.id === z.nach)
+    if (n) {
+      n.beladung[z.geraet] = (n.beladung[z.geraet] || 0) + z.anzahl
+      beteiligt.push(n.id)
+    }
+  }
+  const p = s.personal.find((x) => x.id === u.wer)
+  if (p) p.packen = (p.packen || 0) + 1
+  gwAbbrechen(s, beteiligt, [u.wer])
+}
+
+/** Text für das Protokoll: „Gerätewart packt um: 2 × B-Schlauch auf TSF“. */
+function umpackText(R, s, u) {
+  const teile = u.zuege.map((z) => (z.anzahl > 1 ? z.anzahl + " × " : "") + R.GERAETE[z.geraet].name)
+  return "Gerätewart packt um: " + teile.join(", ")
 }
 
 // ---------- Kaufen und Einrichten ----------
@@ -2888,10 +3491,27 @@ function setzeJob(stand, id, job, R) {
   if (beruf !== "dorf") return { fehler: "Bitte einen Job wählen." }
   const ag = R.ARBEITGEBER[job.arbeitgeber]
   if (!ag) return { fehler: "Unbekannter Arbeitsplatz." }
+  if (ag.nur_org && !istMitglied(p, ag.nur_org) && p.arbeitgeber !== job.arbeitgeber) return { fehler: nurOrgText(R, ag) }
   if (p.arbeitgeber !== job.arbeitgeber && !freieStellen(R, s, job.arbeitgeber)) return { fehler: "Bei " + ag.name + " ist keine Stelle frei." }
   p.beruf = "dorf"
   p.arbeitgeber = job.arbeitgeber
+  gwAnstossen(R, s)
   return { stand: s }
+}
+
+/** Fehlertext für Jobs nur für Mitglieder einer Organisation (Gerätewart: Feuerwehr). */
+function nurOrgText(R, ag) {
+  const o = R.ORGANISATIONEN[ag.nur_org]
+  return ag.name + " kann nur werden, wer in der " + ((o && o.name) || ag.nur_org) + " ist. Erst eintreten (Mitgliedschaft im Einwohneramt)."
+}
+
+/** Stellen eines Arbeitgebers, beim Gerätewart nach der Stufe des Gerätehauses. */
+function stellenVon(R, s, ag) {
+  if (ag.stellen_nach && s.gebaeude) {
+    const st = ag.stellen_nach.stufen
+    return st[Math.min(st.length - 1, s.gebaeude[ag.stellen_nach.gebaeude] || 0)]
+  }
+  return ag.stellen
 }
 
 /** Namen der drei Feuerwehrleute zum Start (umbenennbar). */
@@ -2940,7 +3560,7 @@ function freieStellen(R, s, id) {
   if (!ag) return 0
   if (ag.gebaeude && (s.gebaeude[ag.gebaeude] || 0) < (ag.ab_stufe || 0)) return 0
   const besetzt = s.personal.filter((p) => p.arbeitgeber === id).length + (s.baustellen || []).filter((b) => b.bewohner && b.bewohner.arbeitgeber === id).length
-  return Math.max(0, ag.stellen - besetzt)
+  return Math.max(0, stellenVon(R, s, ag) - besetzt)
 }
 
 /** Polizei mit Wohnsitz oder Versetzung, auch in Häusern im Bau. */
@@ -2979,6 +3599,7 @@ function pruefeRolle(R, s, roh) {
   if (beruf === "auswaerts" || (beruf === "ohne" && R.BERUFE.ohne)) return { bewohner: { org, beruf } }
   if (beruf === "dorf") {
     if (!R.ARBEITGEBER[roh.arbeitgeber]) return { fehler: "Unbekannter Arbeitgeber." }
+    if (R.ARBEITGEBER[roh.arbeitgeber].nur_org && R.ARBEITGEBER[roh.arbeitgeber].nur_org !== org) return { fehler: nurOrgText(R, R.ARBEITGEBER[roh.arbeitgeber]) }
     if (!freieStellen(R, s, roh.arbeitgeber)) return { fehler: "Bei " + R.ARBEITGEBER[roh.arbeitgeber].name + " ist keine Stelle frei." }
     return { bewohner: { org, beruf, arbeitgeber: roh.arbeitgeber } }
   }
@@ -3231,6 +3852,8 @@ function kaufe(stand, auftrag, jetzt, R) {
   versucheWartende(R, s, jetzt, (t) => wetterBei(null, t))
   reiheWeiter(R, s, jetzt)
   naechsteFreischaltung(R, s)
+  // Neues Gerät, Fahrzeug, Lehrgang, Einsatzart: Der Gerätewart schaut gleich nach
+  gwAnstossen(R, s)
   return buchung ? { stand: s, preis: preis(R, roh), buchung } : { stand: s, preis: preis(R, roh) }
 }
 
@@ -3238,6 +3861,14 @@ function kaufe(stand, auftrag, jetzt, R) {
 function einraeumen(stand, auftrag, R) {
   const s = kopie(stand)
   const f = s.fahrzeuge.find((x) => x.id === auftrag.fahrzeug)
+  // Beladung festhalten oder dem Gerätewart überlassen (30.11.2026): {fahrzeug, automatisch: true|false}, ohne Gerät
+  if (f && typeof auftrag.automatisch === "boolean" && !auftrag.geraet) {
+    if (auftrag.automatisch) delete f.automatisch
+    else f.automatisch = false
+    gwAbbrechen(s, [f.id], [])
+    gwAnstossen(R, s)
+    return { stand: s }
+  }
   const g = R.GERAETE[auftrag.geraet]
   const n = Math.max(1, Math.floor(auftrag.anzahl || 1))
   if (!f || !g) return { fehler: "Unbekanntes Fahrzeug oder Gerät." }
@@ -3251,6 +3882,12 @@ function einraeumen(stand, auftrag, R) {
     if (fahrzeugSlots(R, f) + g.slots * n > R.FAHRZEUGE[f.typ].slots) return { fehler: "Auf dem Fahrzeug ist kein Platz mehr." }
     s.lager[org][auftrag.geraet] -= n
     f.beladung[auftrag.geraet] = (f.beladung[auftrag.geraet] || 0) + n
+  }
+  // Mit Gerätewart: Wer von Hand belädt, hält das Fahrzeug fest, sonst räumt er es gleich wieder um
+  if (s.geraetewart && org === "feuerwehr" && geraetewarte(R, s).length) {
+    f.automatisch = false
+    gwAbbrechen(s, [f.id], [])
+    gwAnstossen(R, s)
   }
   return { stand: s }
 }
@@ -3446,5 +4083,5 @@ module.exports = {
   muellautoPunkt,
   pegelReicht,
   // für Tests
-  _intern: { viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
+  _intern: { geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
 }
