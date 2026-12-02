@@ -45,6 +45,12 @@ Mülltonnenbrand):
 | 9 Kräfte, Sirene, TSF | erst nach 12 min alarmiert, 1 Stern | sofort, zwei Kräfte aus der Bereitschaft, fertig nach 14,1 min, 5 Sterne |
 | voll ausgebaut, sechs Einsätze im Minutentakt (unten) | PKW-Brand fertig nach 41,3 min, 2 Sterne, Schnitt 4,67 | alle sofort, Schnitt 5,0 |
 
+Dieselben Fälle auf der Karte von Elbe Springs (Stadtplan der App mit 15 Wohnhäusern, `elbeKarte` über `mitKarte`
+gerechnet): Mit 4 oder 9 Kräften und Sirene wartete die Mülltonne bis 0.46.11 zwölf Minuten und bekam 1 Stern, ab 0.47.0
+rückt sie sofort aus der Bereitschaft aus und bekommt 5 Sterne (fertig nach 11,8 bzw. 9,2 min); mit Rückmeldung 4 → 4,5
+Sterne. Der voll ausgebaute Stand schafft die sechs gleichzeitigen Einsätze dort wegen der kurzen Wege schon vorher mit
+5,0 und weiterhin.
+
 ## Die Lösung
 
 Grundgedanke wie in einer echten Alarm- und Ausrückeordnung: Gleichzeitige Einsätze bleiben möglich. Für den zweiten
@@ -153,6 +159,16 @@ Montag bis Montag, trocken, Katze, Mülltonne, Ölspur, Heckenbrand, ein Geräte
 
 Ein Tag mit 4,9 bleibt bei vielen Katzen und nur zwei Fahrzeugen schwer: Engpass sind dann Fahrzeuge und Gerät, nicht die
 Kräfte. Über sechs Startwerte gemittelt liegt der Stand mit 9 Kräften und Rückmeldung bei 4,79 statt 4,74.
+
+## Anzeige in der App
+
+- Einsatzfenster: Kasten „gleichzeitig“ unter dem Ablaufbalken (der wievielte, neben welchen Einsätzen, Zweitalarm mit
+  Kräften aus der Bereitschaft oder Nachalarmierung mit Grund, Ziel der zweiten Einheit); im Zeitstrahl „Zweitalarm“ bzw.
+  „Nachalarmierung“ statt „Alarmierung“, Ziele mit Zuschlag; bei den Einsatzkräften „war in Bereitschaft am
+  Gerätehaus“; „Sterne nach Zeit“ rechnet wie der Server (`zeitWertung`, `gleichzeitigZeilen` in `app/src/einsatz/sicht.ts`).
+- Protokoll in der Wache: dieselben Sätze beim letzten Einsatz je Art; wartende Einsätze nennen den Grund mit den
+  Einsätzen, in denen die Kräfte gebunden sind.
+- Einsatzart-Fenster, letzte Einsätze: „2. gleichzeitig“ bzw. „nachalarmiert“.
 
 ## Übernahme bestehender Stände
 
