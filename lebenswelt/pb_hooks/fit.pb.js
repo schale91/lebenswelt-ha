@@ -92,11 +92,17 @@ routerAdd("GET", "/api/lebenswelt/fit/einsatz", (e) => {
   let stand = null
   const sicherung = d.finde(e.app, id, "einsatzwelt", "stand_geraet")
   if (sicherung) stand = d.lies(sicherung)
-  else if (d.finde(e.app, id, "einsatzwelt", "stand")) {
-    stand = d.aktuell(e.app, id, Date.now()).stand
-    d.schreibe(e.app, id, "einsatzwelt", "stand_geraet", stand)
-    e.app.delete(d.finde(e.app, id, "einsatzwelt", "stand"))
-  }
+  else
+    stand = d.gesperrt(e.app, (app) => {
+      // In der Sperre noch einmal nachsehen: Zwei gleichzeitige Abrufe dürfen die Welt nicht zweimal umziehen
+      const schon = d.finde(app, id, "einsatzwelt", "stand_geraet")
+      if (schon) return d.lies(schon)
+      if (!d.finde(app, id, "einsatzwelt", "stand")) return null
+      const s = d.aktuell(app, id, Date.now()).stand
+      d.schreibe(app, id, "einsatzwelt", "stand_geraet", s)
+      app.delete(d.finde(app, id, "einsatzwelt", "stand"))
+      return s
+    })
   const karte = d.finde(e.app, id, "karte", "elbe")
   const protokoll = e.app.findRecordsByFilter("dokumente", "besitzer = {:b} && typ = 'einsatz'", "-created", 200, 0, { b: id }).map(d.lies)
   return e.json(200, { stand: stand, protokoll: protokoll, karte: karte && !karte.getBool("geloescht") ? d.lies(karte) : null })

@@ -1,5 +1,5 @@
-# Prüfung jeder Änderung am Add-on: Node-Tests der Hooks, Regelwerk, Schiffsempfang und eine Startprobe in der echten
-# PocketBase (Version wie im Dockerfile). Die Ende-zu-Ende-Tests mit der App laufen im App-Repository, weil es privat ist;
+# Prüfung jeder Änderung am Add-on: Node-Tests der Hooks, Regelwerk, Schiffsempfang, eine Startprobe und eine Wettlaufprobe in
+# der echten PocketBase (Version wie im Dockerfile). Die Ende-zu-Ende-Tests mit der App laufen im App-Repository, weil es privat ist;
 # Ablauf für Add-on-Änderungen in docs/ARBEITSABLAUF.md, Abschnitt „Ende-zu-Ende-Tests“.
 name: Tests
 
@@ -41,3 +41,5 @@ jobs:
           "$RUNNER_TEMP/pocketbase/pocketbase" --version
       - name: Startprobe (Hooks laden, Migrationen laufen, Routen antworten)
         run: POCKETBASE="$RUNNER_TEMP/pocketbase/pocketbase" node werkzeuge/pruefe-start.js
+      - name: Wettlaufprobe (Änderungen am Einsatzstand gehen bei gleichzeitigen Abfragen nicht verloren)
+        run: POCKETBASE="$RUNNER_TEMP/pocketbase/pocketbase" node werkzeuge/pruefe-wettlauf.js
