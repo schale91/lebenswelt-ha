@@ -1,7 +1,8 @@
 // Gerätewart (30.11.2026): belädt und entlädt die Fahrzeuge der Feuerwehr selbst: node --test test/*.test.js
 const test = require("node:test")
 const assert = require("node:assert/strict")
-const R = require("../lebenswelt/pb_hooks/einsatz/regelwerk.js")
+const R0 = require("../lebenswelt/pb_hooks/einsatz/regelwerk.js")
+const R = R0
 const S = require("../lebenswelt/pb_hooks/einsatz/simulation.js")
 const { vorspulen } = require("./reihe_hilfe.js")
 
@@ -92,6 +93,8 @@ test("Job Gerätewart: nur für Mitglieder der Feuerwehr, Stellen nach der Stufe
 test("Ohne Gerätewart ändert sich nichts: Bit für Bit wie vor dem Gerätewart (auch mit Job ohne Feuerwehr)", (t) => {
   const Alt = alteSimulation()
   if (!Alt) return t.skip("git nicht da")
+  // Gleichzeitige Einsätze (0.47.0) ändern die Disposition für alle; verglichen wird ohne sie (eigener Test in gleichzeitig.test.js)
+  const R = Object.assign({}, R0, { GLEICHZEITIG: undefined })
   const staende = [wehr(), wehr({ mitTsf: true })]
   // Heinz aus der Geschichte: Bürger mit Job Gerätewart, aber nicht in der Feuerwehr: packt nicht
   const heinz = wehr({ mitTsf: true })

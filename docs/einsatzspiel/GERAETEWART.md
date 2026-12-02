@@ -103,6 +103,11 @@ gut 6 Minuten; nach 30 Packvorgängen mit Lehrgang „Gerätewart“ 380 × 0,8 
 - **Mehr oder größere Fahrzeuge** heißen: mehr steht fertig gepackt, weniger Umpacken, kürzere Abfahrt (Test „Mehr
   Fahrzeuge“: MTW allein gegen MTW und Kommandowagen; Ölspur 33,7 → 23,8 min, Wasser im Keller 53,3 → 45,1 min).
 
+## Gleichzeitige Einsätze (ab 0.47.0)
+
+Mit übrigem Gerät packt er Reservesätze (die Pflicht einer Einsatzart auf bis zu drei weitere Fahrzeuge), und beim Alarm
+lässt er anderen den Vortritt, wenn genug andere da sind. Einzelheiten in [GLEICHZEITIG.md](GLEICHZEITIG.md), Abschnitt 4.
+
 ## Lehrgänge (Feuerwehr, wirken nur für den Gerätewart)
 
 | Lehrgang | Voraussetzung | Dauer | Preis | Wirkung (`gw`) |

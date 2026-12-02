@@ -1607,6 +1607,10 @@ function licht(R, bestand, leute, trupp) {
  * Darstellung: los (aus dem Haus), da (am Gerätehaus), halt (Hindernisse am Weg mit Wartezeit), umgezogen.
  */
 function heimweg(R, s, p, alarm, wetter) {
+  // In Bereitschaft am Gerätehaus (kam zu einem anderen Alarm und fuhr nicht mit): umgezogen, sitzt gleich auf; wer noch
+  // auf dem Weg dorthin ist, ist fertig, sobald er ankommt (GLEICHZEITIG, 02.12.2026)
+  const fw = amGeraetehaus(R, p, alarm)
+  if (fw) return { umgezogen: Math.max(fw.ab, alarm + R.GLEICHZEITIG.bereitschaft_s * 1000), weg: null, bereitschaft: true }
   const haus = s.haeuser.find((h) => h.id === p.haus)
   const beruf = R.BERUFE[p.beruf] || {}
   const ag = beruf.arbeitgeber && R.ARBEITGEBER[p.arbeitgeber]
@@ -1669,6 +1673,57 @@ function heimweg(R, s, p, alarm, wetter) {
       halt: wahl.hindernisse.map((h) => ({ x: h.x, z: h.z, s: wahl.warten_s, name: h.name })),
     },
   }
+}
+
+/**
+ * Bereitschaft am Gerätehaus (p.am_fw = {seit, ab, bis, einsatz}): seit dem Alarm, fertig umgezogen ab `ab`, bis `bis`.
+ * Gibt den Eintrag zurück, wenn die Person zum Zeitpunkt t dort ist oder schon auf dem Weg dorthin, sonst null.
+ */
+function amGeraetehaus(R, p, t) {
+  const a = R.GLEICHZEITIG && p.am_fw
+  return a && a.seit <= t && t < a.bis ? a : null
+}
+
+/**
+ * Gleichzeitige Einsätze: Welche anderen Einsätze derselben Organisation binden zum Zeitpunkt t eigene Kräfte (alarmiert
+ * oder vor Ort bis zur Einsatzbereitschaft, oder wartend)? Teile derselben Lage (Folgeeinsätze, Großlage) zählen nicht.
+ */
+function gleichzeitigMit(R, s, e, t) {
+  const org = R.EINSATZARTEN[e.art].org
+  const lage = (x) => {
+    let y = x
+    for (let i = 0; i < 5 && y && y.folge_von; i++) y = s.laufend.find((z) => z.id === y.folge_von) || { id: y.folge_von }
+    return y ? y.id : x.id
+  }
+  const meine = lage(e)
+  return s.laufend.filter((x) => {
+    if (x === e || x.id === e.id || !R.EINSATZARTEN[x.art] || R.EINSATZARTEN[x.art].org !== org) return false
+    if (x.meldung > t || lage(x) === meine) return false
+    if (x.wartet) return true
+    if (x.status !== "alarmiert" && x.status !== "vor_ort") return false
+    return Boolean(x.plan && !x.plan.extern && x.plan.einsatzbereit > t && (x.plan.personen || []).length)
+  })
+}
+
+/**
+ * Übernahme älterer Stände (bis 0.46.11) für gleichzeitige Einsätze, einmal (s.gleichzeitig = 1): Wer nach einem Alarm
+ * umsonst am Gerätehaus war und deshalb noch gebunden ist (plan.vergeblich), ist ab jetzt dort in Bereitschaft statt
+ * gebunden. Der Gerätewart schaut gleich nach, ob er Reservesätze packen kann. Sonst ändert sich am Stand nichts.
+ */
+function gleichzeitigUebernehmen(R, s) {
+  if (!R.GLEICHZEITIG || s.gleichzeitig >= 1) return
+  s.gleichzeitig = 1
+  const imEinsatz = {}
+  for (const e of s.laufend) for (const x of (e.plan && e.plan.personen) || []) if (e.plan.einsatzbereit > s.bis) imEinsatz[x.id] = true
+  for (const e of s.laufend.concat((s.abgeschlossen || []).slice(-50))) {
+    for (const v of (e.plan && e.plan.vergeblich) || []) {
+      const p = s.personal.find((q) => q.id === v.id)
+      if (v.seit !== undefined || !p || imEinsatz[p.id] || p.belegt_bis !== v.bis || !(v.bis > s.bis)) continue
+      p.belegt_bis = s.bis
+      p.am_fw = { seit: e.plan.alarm, ab: Math.max(e.plan.alarm, v.bis - VERGEBLICH_MS), bis: v.bis, einsatz: e.id }
+    }
+  }
+  gwWecken(s, s.bis)
 }
 
 /** Punkt auf einer Linie im Abstand d vom Anfang. */
@@ -1783,9 +1838,21 @@ function plane(R, s, e, alarm, umwelt) {
     .map((p) => {
       if (org !== "feuerwehr") return { p, t: alarm + reaktionS(p) * 1000 }
       const h = heimweg(R, s, p, alarm, wetter)
-      return { p, t: h.umgezogen, weg: h.weg }
+      return h.bereitschaft ? { p, t: h.umgezogen, weg: h.weg, bereitschaft: true } : { p, t: h.umgezogen, weg: h.weg }
     })
     .sort((a, b) => a.t - b.t || (a.p.id < b.p.id ? -1 : 1))
+  // Gleichzeitige Einsätze: Der Gerätewart lässt anderen den Vortritt, wenn genug andere kaum später fertig sind, und
+  // bleibt am Gerätehaus, um für den nächsten Alarm umzupacken (die Reihenfolge zählt nur für die Auswahl)
+  if (R.GLEICHZEITIG && org === "feuerwehr" && s.geraetewart) {
+    const gwIds = geraetewarte(R, s).map((p) => p.id)
+    const andere = bereit.filter((b) => gwIds.indexOf(b.p.id) < 0).length
+    const ziel = Math.max((art.mindestens || {}).personen || 1, (art.optimal || {}).personen || 0)
+    if (andere >= ziel) {
+      const nach = R.GLEICHZEITIG.gw_nachrang_s * 1000
+      const rang = (b) => b.t + (gwIds.indexOf(b.p.id) >= 0 ? nach : 0)
+      bereit.sort((a, b) => rang(a) - rang(b) || a.t - b.t || (a.p.id < b.p.id ? -1 : 1))
+    }
+  }
 
   const fahrzeuge = s.fahrzeuge.filter((f) => R.FAHRZEUGE[f.typ].org === org && frei(f, alarm))
   const lager = bestandVon(s, "lager:" + org, s.lager[org] || {}, alarm)
@@ -1911,7 +1978,7 @@ function plane(R, s, e, alarm, umwelt) {
       naechsterGrund = "Nur " + bereit.length + " von " + minP + " Einsatzkräften verfügbar."
       continue
     }
-    const grenze = bereit[minP - 1].t + R.ZEITEN.warten_auf_staerke_max_s * 1000
+    const grenze = Math.max.apply(null, bereit.slice(0, minP).map((b) => b.t)) + R.ZEITEN.warten_auf_staerke_max_s * 1000
     // Ausgerückt wird höchstens mit der optimalen Stärke; wer darüber hinaus kommt, wird nicht gebraucht
     const ziel = Math.max(minP, opt.personen || minP)
     const trupp = bereit.filter((b, i) => i < minP || (b.t <= grenze && i < kapazitaet)).slice(0, Math.min(kapazitaet, ziel))
@@ -1997,10 +2064,29 @@ function plane(R, s, e, alarm, umwelt) {
     let frueh = Infinity
     for (const k of kandidaten) frueh = Math.min(frueh, k.arbeit.arbeitEnde)
     const toleranz = Math.max(MIN, (frueh - alarm) * 0.08)
+    // Gleichzeitige Einsätze: Die Leitstelle disponiert sparsam. Mit Fahrzeug, genauso früh am Einsatzort (1 Minute) und
+    // bis sparsam_anteil der Zielzeit fertig gilt als gleich schnell; dann zählen wie sonst wenige Fahrzeuge. So bleiben
+    // Fahrzeuge für den nächsten Alarm im Gerätehaus, ohne dass jemand länger läuft oder das Feuer weiter wächst.
+    const G = R.GLEICHZEITIG && R.GLEICHZEITIG.sparsam_anteil > 0 ? R.GLEICHZEITIG : null
+    let fruehAn = Infinity
+    for (const k of kandidaten) fruehAn = Math.min(fruehAn, k.eintreffen)
+    // Fehlende optimale Ausstattung und verletzte Regeln: Sparsam heißt nie schlechter ausgestattet als die schnellste Wahl
+    let pvo
+    const mangel = (k) => {
+      if (k.mangel === undefined) {
+        let n = fehlendeGruppen(opt.geraete, k.bestand).length + fehlendeQualifikation(opt.qualifikation, k.leute, alarm).length
+        if (pvo === undefined) pvo = polizeiVorOrt(s, e, Infinity)
+        for (const r of art.regeln || []) if (!R.REGELN[r].sperrt && !regelErfuellt(R, s, R.REGELN[r], k, e, alarm, pvo)) n++
+        k.mangel = n
+      }
+      return k.mangel
+    }
+    const schnellste = G ? kandidaten.find((k) => k.arbeit.arbeitEnde === frueh) : null
+    const sparsam = (k) => Boolean(G && k.motor.length && k.eintreffen <= fruehAn + MIN && k.arbeit.arbeitEnde <= e.meldung + G.sparsam_anteil * zielEnde(art) * MIN && mangel(k) <= mangel(schnellste))
     // Umpacken beim Alarm nur, wenn es ohne nicht ähnlich schnell geht (bei Gleichstand bleibt alles, wie es ist)
     const punkte = (k) => (gw ? [k.umpacken ? 1 : 0] : []).concat([k.auswahl.length, -Math.min(k.leute.length, opt.personen || 0), k.arbeit.arbeitEnde])
     for (const k of kandidaten) {
-      if (k.arbeit.arbeitEnde > frueh + toleranz) continue
+      if (k.arbeit.arbeitEnde > frueh + toleranz && !sparsam(k)) continue
       if (!bester) {
         bester = k
         continue
@@ -2034,13 +2120,31 @@ function plane(R, s, e, alarm, umwelt) {
   // Ohne Rückmeldung kommen alle Alarmierten zum Gerätehaus, auch wer nicht mehr gebraucht wird
   const imTrupp = {}
   for (const b of bester.trupp) imTrupp[b.p.id] = true
+  const einsatzbereit = zurueck + (bester.motor.length ? (transport ? wiederherstellung : R.ZEITEN.einsatzbereit_s * 1000) : 0)
+  // Gleichzeitige Einsätze (GLEICHZEITIG): Wer nicht mitfährt, bleibt in Bereitschaft am Gerätehaus, bis die Fahrzeuge
+  // zurück sind (mindestens bereitschaft_min, höchstens bereitschaft_max_min), und ist für den nächsten Alarm gleich da.
+  // Wer schon in Bereitschaft war, bleibt es, auch mit Rückmeldung.
+  const G = R.GLEICHZEITIG
+  const vergeblichBis = (b) => (G ? Math.min(b.t + G.bereitschaft_max_min * MIN, Math.max(b.t + G.bereitschaft_min * MIN, einsatzbereit)) : b.t + VERGEBLICH_MS)
   const vergeblich = org === "feuerwehr"
     ? bereit
-        .filter((b) => !imTrupp[b.p.id] && !hatRueckmeldung(R, s, b.p))
-        .map((b) => (b.weg ? { id: b.p.id, bis: b.t + VERGEBLICH_MS, mittel: b.weg.mittel } : { id: b.p.id, bis: b.t + VERGEBLICH_MS }))
+        .filter((b) => !imTrupp[b.p.id] && (!hatRueckmeldung(R, s, b.p) || (G && b.bereitschaft)))
+        .map((b) => {
+          const v = { id: b.p.id, bis: vergeblichBis(b) }
+          if (b.weg) v.mittel = b.weg.mittel
+          if (G) {
+            v.ab = b.t
+            v.seit = alarm
+          }
+          return v
+        })
     : []
-  // Der Weg zum Gerätehaus (für die Darstellung: Gehweg, Fahrrad, Auto, Halt an Hindernissen)
-  const personenPlan = bester.trupp.map((b) => (b.weg ? { id: b.p.id, umgezogen: b.t, weg: b.weg } : { id: b.p.id, umgezogen: b.t }))
+  // Der Weg zum Gerätehaus (für die Darstellung: Gehweg, Fahrrad, Auto, Halt an Hindernissen); aus der Bereitschaft ohne Weg
+  const personenPlan = bester.trupp.map((b) => {
+    const x = b.weg ? { id: b.p.id, umgezogen: b.t, weg: b.weg } : { id: b.p.id, umgezogen: b.t }
+    if (b.bereitschaft) x.bereitschaft = true
+    return x
+  })
   const fahrzeugePlan = bester.auswahl.map((f) => f.id)
   if (notarzt && notarzt.fahrzeug) {
     personenPlan.push({ id: notarzt.fahrer, umgezogen: alarm })
@@ -2059,7 +2163,7 @@ function plane(R, s, e, alarm, umwelt) {
       eintreffen: bester.eintreffen,
       arbeit_ende: arbeitEnde,
       zurueck,
-      einsatzbereit: zurueck + (bester.motor.length ? (transport ? wiederherstellung : R.ZEITEN.einsatzbereit_s * 1000) : 0),
+      einsatzbereit,
       verzug_min: Math.round(verzugMin * 10) / 10,
       transport,
       notarzt: notarzt ? { quelle: notarzt.quelle, name: notarzt.name, eintreffen: notarzt.eintreffen } : null,
@@ -2123,12 +2227,12 @@ function polizeiVorOrt(s, e, bis) {
   return false
 }
 
-function regelErfuellt(R, s, regel, k, e, t) {
+function regelErfuellt(R, s, regel, k, e, t, pvo) {
   const p = regel.pruefung || {}
   if (p.personen_mindestens && k.leute.length < p.personen_mindestens) return false
   if (p.qualifikation && fehlendeQualifikation(p.qualifikation, k.leute, t).length) return false
   const bestand = Object.assign({}, k.bestand)
-  if (polizeiVorOrt(s, e, Infinity)) bestand.polizei_vor_ort = 1
+  if (pvo === undefined ? polizeiVorOrt(s, e, Infinity) : pvo) bestand.polizei_vor_ort = 1
   if (p.geraete && fehlendeGruppen(p.geraete, bestand).length) return false
   if (p.polizei_vor_ort && !bestand.polizei_vor_ort) return false
   if (p.hrt_je_trupp) {
@@ -2156,14 +2260,23 @@ function bewerte(R, s, e) {
   // lange der Brand dauert, liegt nicht an ihnen
   const nachEintreffen = Boolean(art.dauer_wie_ausloeser && pl.eintreffen)
   const dauerMin = ((nachEintreffen ? pl.eintreffen : pl.arbeit_ende) - e.meldung) / MIN
-  const ziel = nachEintreffen ? art.ziel_eintreffen_min : zielEnde(art)
-  const anteil = dauerMin / ziel - 1
+  let ziel = nachEintreffen ? art.ziel_eintreffen_min : zielEnde(art)
+  // Gleichzeitiger Einsatz (Duplizität): Ziel der zweiten Einheit, Wartezeit auf gebundene Kräfte nur anteilig
+  const G = R.GLEICHZEITIG && e.gleichzeitig && !pl.extern ? R.GLEICHZEITIG : null
+  let gutschriftMin = 0
+  if (G) {
+    ziel += G.ziel_zuschlag * (art.ziel_eintreffen_min || art.ablauf_min || 0)
+    gutschriftMin = ((e.gleichzeitig.warten_s || 0) * (1 - G.warten_anteil)) / 60
+  }
+  const gewertetMin = Math.max(0, dauerMin - gutschriftMin)
+  const anteil = gewertetMin / ziel - 1
   let ab = 0
   for (const stufe of R.STERNE.einsatzende) if (anteil > stufe.ueber && stufe.abzug > ab) ab = stufe.abzug
   if (ab) {
     const bremsen = (pl.faktoren || []).filter((f) => f.faktor > 1 || f.sekunden > 0).sort((x, y) => (y.faktor || 1) - (x.faktor || 1))
     const warum = bremsen.length ? " Länger dauerte es durch: " + bremsen.map((f) => f.text + (f.sekunden ? " (+" + f.sekunden + " s)" : " (+" + Math.round((f.faktor - 1) * 100) + " %)")).join(", ") + "." : ""
-    ziehe("einsatzende", ab, (nachEintreffen ? "Eingetroffen nach " : "Einsatz beendet nach ") + komma(dauerMin) + " Minuten, Ziel waren " + komma(ziel) + "." + warum)
+    const gl = G ? " Gleichzeitiger Einsatz: Ziel der zweiten Einheit" + (gutschriftMin >= 0.05 ? ", die Wartezeit auf gebundene Kräfte zählt " + (G.warten_anteil === 0.5 ? "zur Hälfte" : "zu " + Math.round(G.warten_anteil * 100) + " %") + " (gewertet " + komma(gewertetMin) + " Minuten)" : "") + "." : ""
+    ziehe("einsatzende", ab, (nachEintreffen ? "Eingetroffen nach " : "Einsatz beendet nach ") + komma(dauerMin) + " Minuten, Ziel waren " + komma(ziel) + "." + gl + warum)
   }
   if (art.psa) {
     const tabelle = art.org === "polizei" ? R.PSA_POLIZEI : R.PSA_FEUERWEHR
@@ -2243,8 +2356,8 @@ function erzeuge(R, s, id, t, umwelt, folgeVon, ortFest) {
   const bewohnt = basis.filter((o) => ortBewohnt(R, s, o))
   const alle = bewohnt.length ? bewohnt : basis
   const erlaubt = alle.filter((o) => ortErlaubt(R, s, art, o))
-  const frei = erlaubt.filter((o) => !ortBesetzt(s, id, o))
-  const auswahl = frei.length ? frei : erlaubt.length ? erlaubt : alle
+  const offen = erlaubt.filter((o) => !ortBesetzt(s, id, o))
+  const auswahl = offen.length ? offen : erlaubt.length ? erlaubt : alle
   const ort = ortFest || (folgeVon ? folgeVon.ort : waehleOrt(R, s, art, auswahl, r))
   const e = {
     id: "e_" + t + "_" + id + "_" + s.zaehler,
@@ -2272,12 +2385,25 @@ function erzeuge(R, s, id, t, umwelt, folgeVon, ortFest) {
       if ((fp.bestand && fp.bestand.notfallrucksack) || leute.some((q) => hatLehrgang(q, "erste_hilfe", fp.eintreffen))) e.erste_hilfe = fp.eintreffen
     }
   }
+  // Gleichzeitige Einsätze (02.12.2026): Sind eigene Kräfte schon in einem anderen Einsatz, ist das ein Zweitalarm.
+  // Alarmiert wird, wer noch frei ist (zu Hause oder in Bereitschaft am Gerätehaus); als Ziel gilt die zweite Einheit.
+  if (R.GLEICHZEITIG) {
+    const mit = gleichzeitigMit(R, s, e, t)
+    if (mit.length) {
+      e.gleichzeitig = {
+        nr: mit.length + 1,
+        mit: mit.slice(0, 6).map((x) => ({ id: x.id, art: x.art })),
+        gebunden: s.personal.filter((p) => istMitglied(p, art.org) && !frei(p, t)).length,
+        bereitschaft: s.personal.filter((p) => istMitglied(p, art.org) && frei(p, t) && amGeraetehaus(R, p, t)).length,
+      }
+    }
+  }
   const ergebnis = plane(R, s, e, t, umwelt)
   if (ergebnis.grund && !ergebnis.plan) {
     // Niemand frei oder Gerät fehlt: Der Einsatz bleibt offen und wartet. Jede volle Minute und nach jedem Kauf wird
     // neu alarmiert; erst wenn die Frist abläuft, verfällt er.
     e.wartet = true
-    e.grund = ergebnis.grund
+    e.grund = wartegrund(R, s, e, ergebnis.grund)
   } else if (ergebnis.grund || ergebnis.plan.eintreffen > e.verfall) {
     e.status = "verfallen"
     e.grund = ergebnis.grund || "Zu spät: Eintreffen nach " + komma((ergebnis.plan.eintreffen - t) / MIN) + " Minuten, verfallen nach " + art.ablauf_min + "."
@@ -2366,12 +2492,34 @@ function nachbarAb(R, e) {
   return e.meldung + Math.max(nh.nach_min, art.ablauf_min) * MIN
 }
 
+/** Warum ein gleichzeitiger Einsatz wartet: mit den Einsätzen, in denen die Kräfte gebunden sind. */
+function wartegrund(R, s, e, grund) {
+  if (!e.gleichzeitig) return grund
+  const namen = e.gleichzeitig.mit.map((x) => R.EINSATZARTEN[x.art].name)
+  return grund + " Gebunden im gleichzeitigen Einsatz: " + namen.filter((n, i) => namen.indexOf(n) === i).join(", ") + ". Die Leitstelle alarmiert nach, sobald jemand frei ist."
+}
+
+/**
+ * Gleichzeitiger Einsatz, der auf Kräfte gewartet hat: Bis wann waren die anderen Einsätze nicht einsatzbereit? So lange
+ * zählt die Wartezeit nur anteilig (GLEICHZEITIG.warten_anteil). Gibt Sekunden ab Meldung zurück.
+ */
+function gleichzeitigWarten(R, s, e, t) {
+  if (!e.gleichzeitig || !R.GLEICHZEITIG) return 0
+  let frei = e.meldung
+  for (const x of e.gleichzeitig.mit) {
+    const y = s.laufend.find((z) => z.id === x.id) || s.abgeschlossen.find((z) => z.id === x.id)
+    if (y && y.plan && y.plan.einsatzbereit) frei = Math.max(frei, y.plan.einsatzbereit)
+    else if (y && (y.wartet || !y.plan)) frei = Math.max(frei, t)
+  }
+  return Math.max(0, Math.round((Math.min(t, frei) - e.meldung) / 1000))
+}
+
 function versucheWartende(R, s, t, umwelt) {
   for (const e of s.laufend) {
     if (!e.wartet || t >= e.verfall) continue
     const ergebnis = plane(R, s, e, t, umwelt)
     if (ergebnis.grund || !ergebnis.plan) {
-      if (ergebnis.grund) e.grund = ergebnis.grund
+      if (ergebnis.grund) e.grund = wartegrund(R, s, e, ergebnis.grund)
       // Lange niemand frei: Die Leitstelle alarmiert die Nachbarwehr (lange Anfahrt, wenig Sterne)
       const ab = nachbarAb(R, e)
       if (ab !== null && t >= ab) {
@@ -2396,6 +2544,12 @@ function versucheWartende(R, s, t, umwelt) {
       continue
     }
     e.wartet = false
+    // Nachalarmierung: mit dem Grund, warum es bis jetzt gedauert hat (für Einsatzfenster und Protokoll)
+    if (e.gleichzeitig) {
+      e.gleichzeitig.nachalarm = t
+      e.gleichzeitig.grund = e.grund
+      e.gleichzeitig.warten_s = gleichzeitigWarten(R, s, e, t)
+    }
     delete e.grund
     e.alarm_spaeter_s = Math.round((t - e.meldung) / 1000)
     e.plan = ergebnis.plan
@@ -2417,13 +2571,18 @@ function belege(R, s, e, bis) {
   for (const v of e.plan.vergeblich || []) {
     const p = s.personal.find((q) => q.id === v.id)
     if (p) {
-      p.belegt_bis = Math.max(p.belegt_bis || 0, v.bis)
+      // Gleichzeitige Einsätze: nicht gebunden, sondern in Bereitschaft am Gerätehaus (heimweg, amGeraetehaus)
+      if (v.seit !== undefined && R.GLEICHZEITIG) {
+        const alt = p.am_fw && p.am_fw.bis > v.seit ? p.am_fw : null
+        p.am_fw = { seit: alt ? Math.min(alt.seit, v.seit) : v.seit, ab: alt ? Math.min(alt.ab, v.ab) : v.ab, bis: Math.max(v.bis, alt ? alt.bis : 0), einsatz: e.id }
+      } else p.belegt_bis = Math.max(p.belegt_bis || 0, v.bis)
       merkeHeim(p, v.bis, v.mittel)
     }
   }
   for (const x of e.plan.personen) {
     const p = s.personal.find((q) => q.id === x.id)
     if (p) {
+      if (p.am_fw) delete p.am_fw
       p.belegt_bis = Math.max(p.belegt_bis || 0, bis)
       merkeHeim(p, bis, x.weg && x.weg.mittel)
     }
@@ -2437,7 +2596,8 @@ function belege(R, s, e, bis) {
     gwUmpackenAnwenden(R, s, e.plan.umgepackt)
     gwAbbrechen(s, e.plan.fahrzeuge, e.plan.personen.map((x) => x.id).concat((e.plan.vergeblich || []).map((x) => x.id)))
     gwWecken(s, bis)
-    for (const v of e.plan.vergeblich || []) gwWecken(s, v.bis)
+    // In Bereitschaft am Gerätehaus kann der Gerätewart gleich weiterpacken
+    for (const v of e.plan.vergeblich || []) gwWecken(s, v.seit !== undefined && R.GLEICHZEITIG ? v.ab : v.bis)
   }
 }
 
@@ -2707,6 +2867,7 @@ function aufraeumen(s, t) {
       p.lehrgang_laeuft = null
     }
     if (p.krankenhaus && p.krankenhaus.bis <= t) p.krankenhaus = null
+    if (p.am_fw && p.am_fw.bis <= t) delete p.am_fw
   }
   s.pflege = s.pflege.filter((e) => e.bis > t)
 }
@@ -2767,6 +2928,7 @@ function fortschreiben(stand, bis, umwelt, R) {
   erstatteEinsatzarten(R, s, s.bis + 1)
   // Gerätewart (30.11.2026): Gibt es einen und noch kein Feld (älterer Stand, Job vor dieser Version), schaut er gleich nach
   if (!s.geraetewart) gwAnstossen(R, s)
+  gleichzeitigUebernehmen(R, s)
   if (bis <= s.bis) return s
   const roh = umwelt || ((t) => wetterBei(null, t))
   const wetter = (t) => wetterGestreut(s, roh(t), t)
@@ -2981,6 +3143,18 @@ function gwWertung(R, s, t, fahrzeuge, beladungen, arten) {
     }
     summe += best
   }
+  // Gleichzeitige Einsätze: weitere Fahrzeuge, die die Pflicht einer Einsatzart allein abdecken (Reserve, kleiner gewichtet
+  // als jede optimale Gruppe, damit nie Ausstattung für Reserve geopfert wird)
+  const G = R.GLEICHZEITIG
+  if (G && G.reserve_fahrzeuge > 0) {
+    const einzeln = fahrzeuge.filter((f) => istMotor(R, f)).map((f) => addiere(addiere({}, beladungen[f.id] || {}), merkmale(R, [f])))
+    for (const id of arten) {
+      const mind = (R.EINSATZARTEN[id].mindestens && R.EINSATZARTEN[id].mindestens.geraete) || []
+      if (!mind.length) continue
+      const k = einzeln.filter((b) => !fehlendeGruppen(mind, b).length).length
+      summe += 3 * Math.min(G.reserve_fahrzeuge, Math.max(0, k - 1))
+    }
+  }
   return summe
 }
 
@@ -3065,6 +3239,66 @@ function gwSoll(R, s, t, arten) {
   })
   for (const b of bedarf) if (!zuweisen(maxVon(b.mind))) for (const alt of b.mind) zuweisen(alt)
   for (const b of bedarf) if (b.opt.length && !zuweisen(maxVon(b.mind.concat(b.opt)))) for (const alt of b.opt) zuweisen(alt)
+  // Gleichzeitige Einsätze (GLEICHZEITIG.reserve_fahrzeuge): Mit übrigem Gerät bekommen weitere Fahrzeuge mit Motor die
+  // Pflicht einer Einsatzart, damit sie allein ausrücken können. Nur die Pflicht: Ersatz für die optimale Ausstattung
+  // (etwa Schläuche) bleibt im Lager, damit der Gerätewart nach der Pflege tauschen kann (GLEICHZEITIG.md, Abschnitt 4)
+  const G = R.GLEICHZEITIG
+  if (G && G.reserve_fahrzeuge > 0) {
+    const motor = reihe.filter((f) => istMotor(R, f))
+    const deckt = (f, gruppen) => {
+      const b = addiere(addiere({}, L[f.id]), merkmale(R, [f]))
+      return !fehlendeGruppen(gruppen, b).length
+    }
+    // Was einem Fahrzeug für die Gruppen fehlt, je Gruppe die kleinste Alternative aus dem, was noch übrig ist
+    const fehltAuf = (f, gruppen) => {
+      const b = addiere(addiere({}, L[f.id]), merkmale(R, [f]))
+      const D = {}
+      for (const g of gruppen) {
+        if (!fehlendeGruppen([g], b).length) continue
+        let best = null
+        for (const alt of g) {
+          if (!Object.entries(alt).every(([id, n]) => R.GERAETE[id] && (pool[id] || 0) - (genutzt[id] || 0) >= Math.max(0, n - (L[f.id][id] || 0)))) continue
+          const x = slotsVon(R, alt)
+          if (!best || x < best.x) best = { alt, x }
+        }
+        if (!best) return null
+        for (const [id, n] of Object.entries(best.alt)) D[id] = Math.max(D[id] || 0, n)
+      }
+      return D
+    }
+    const auf = (f, D) => {
+      const r = passt(f, Object.assign({}, L[f.id], D))
+      if (!r) return false
+      L[f.id] = r.neu
+      belegt[f.id] += r.x
+      addiere(genutzt, r.extra)
+      return true
+    }
+    for (let runde = 0; runde < G.reserve_fahrzeuge; runde++) {
+      for (const id of arten) {
+        const a = R.EINSATZARTEN[id]
+        const mind = (a.mindestens && a.mindestens.geraete) || []
+        if (!mind.length) continue
+        const sitze = (f) => R.FAHRZEUGE[f.typ].besatzung[0] + R.FAHRZEUGE[f.typ].besatzung[1]
+        const ziele = motor.filter((f) => sitze(f) >= ((a.mindestens && a.mindestens.personen) || 1))
+        // schon so viele Fahrzeuge mit der Pflicht, wie diese Runde verlangt?
+        if (ziele.filter((f) => deckt(f, mind)).length >= runde + 2) continue
+        // Verteilen: zuerst Fahrzeuge, die bisher für wenige Einsatzarten gepackt sind, dann wo am wenigsten dazukommt
+        const arbeit = (f) => arten.filter((x) => R.EINSATZARTEN[x].mindestens && (R.EINSATZARTEN[x].mindestens.geraete || []).length && deckt(f, R.EINSATZARTEN[x].mindestens.geraete)).length
+        let best = null
+        for (const f of ziele) {
+          if (deckt(f, mind)) continue
+          const D = fehltAuf(f, mind)
+          if (!D) continue
+          const r = passt(f, Object.assign({}, L[f.id], D))
+          if (!r) continue
+          const n = arbeit(f)
+          if (!best || n < best.n || (n === best.n && r.x < best.r.x - 1e-9)) best = { f, r, n }
+        }
+        if (best) auf(best.f, fehltAuf(best.f, mind))
+      }
+    }
+  }
   // Was nicht gebraucht wird, bleibt liegen, wo es ist
   const rest = {}
   for (const id of Object.keys(pool)) rest[id] = pool[id] - (genutzt[id] || 0)
@@ -4083,5 +4317,5 @@ module.exports = {
   muellautoPunkt,
   pegelReicht,
   // für Tests
-  _intern: { geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
+  _intern: { merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
 }

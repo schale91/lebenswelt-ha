@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.47.0
+
+- Einsatzspiel: Gleichzeitige Einsätze (Wunsch von Alex, 02.12.2026). Gilt genauso in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route. Konzept: `docs/einsatzspiel/GLEICHZEITIG.md`.
+  - Bereitschaft: Wer zum Alarm ans Gerätehaus kommt und nicht mitfährt, bleibt dort umgezogen, bis die Fahrzeuge zurück sind (10 bis 30 Minuten), und sitzt beim nächsten Alarm nach 20 Sekunden auf. Bisher war er zehn Minuten gebunden und fehlte dem zweiten Einsatz. Neues Feld `p.am_fw`, im Plan `personen[].bereitschaft`.
+  - Zweitalarm: Ein Einsatz, während eigene Kräfte noch in einem anderen sind, bekommt `e.gleichzeitig` (`nr`, `mit`, `gebunden`, `bereitschaft`); alarmiert werden die nächsten freien Kräfte mit freiem Fahrzeug, sonst zu Fuß. Wartet er, nennt der Grund die Einsätze, in denen die Kräfte gebunden sind; beim Nachalarmieren merkt er sich `nachalarm`, `grund` und `warten_s`.
+  - Sterne: Für gleichzeitige Einsätze gilt die Zielzeit der zweiten Einheit (Eintreffzeit +50 %, wie in Bedarfsplänen nach AGBF), Wartezeit auf gebundene Kräfte zählt zur Hälfte. Die Grenze für den 5-Sterne-Tag bleibt 4,9.
+  - Leitstelle disponiert sparsam: Was mit Fahrzeug genauso früh da und bis 80 % der Zielzeit fertig ist, ohne schlechtere Ausstattung, gilt als gleich gut; dann wenige Fahrzeuge.
+  - Gerätewart: belädt mit übrigem Gerät bis zu drei weitere Fahrzeuge mit der Pflicht einer Einsatzart (Reservesätze) und lässt beim Alarm anderen den Vortritt, wenn genug da sind, damit er für den nächsten Alarm umpacken kann.
+  - Voll ausgebaut (30 Kräfte, sieben Fahrzeuge, Gerät viermal) schafft sechs gleichzeitige Einsätze mit Tagesschnitt 5,0; bis 0.46.11 waren es 4,67. Kleiner Stand, zwei gleichzeitig: 4 statt 1 Stern für den zweiten Einsatz.
+  - Übernahme: Wer in einem älteren Stand nach vergeblichem Ausrücken noch gebunden ist, ist ab dem ersten Fortschreiben in Bereitschaft (Merker `s.gleichzeitig = 1`). Ohne `GLEICHZEITIG` im Regelwerk rechnet alles Bit für Bit wie 0.46.11 (Test).
+
 ## 0.46.11
 
 - Einsatzspiel: Käufe und andere Änderungen gehen nicht mehr verloren, wenn gleichzeitig der Stand abgefragt wird (gefunden am 02.12.2026 im Ende-zu-Ende-Test: „Gewerbe erschließen“ war bezahlt, das Viertel fehlte). Jede Route las den Stand, schrieb ihn bis jetzt fort und speicherte ihn wieder, ohne Sperre; eine Abfrage oder der Minutentakt, die vor dem Kauf gelesen hatten, überschrieben ihn danach mit dem alten Stand. Jetzt laufen Lesen, Rechnen und Speichern je Aufruf in einer Transaktion (`gesperrt` und `antworte` in `einsatz/dienst.js`); das gilt für alle Routen unter `/api/lebenswelt/einsatz/*` und `/api/lebenswelt/muell*`, den Minutentakt und den Umzug der Welt aufs Handy (`GET /api/lebenswelt/fit/einsatz`). Push-Nachrichten gehen erst nach dem Speichern hinaus. Antworten und Regeln bleiben gleich.
