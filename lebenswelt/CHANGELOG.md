@@ -1,5 +1,15 @@
 # Änderungen
 
+## 0.48.0
+
+- Einsatzspiel: Stadtumbau Elbe Springs (Wunsch von Alex, 02.12.2026): Die Fahrzeuge der Einsatzkräfte haben jetzt einen messbaren Einfluss auf die Zeit. Gilt genauso in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route. Konzept: `docs/einsatzspiel/STADTUMBAU.md`.
+  - Neue Lage (Karte der App mit `lage: 2`): links der Aue von oben Wache, Mein Alltag, Ortsmitte, Wohnviertel. Uferstraße an der Ortsmitte und Mittelstraßenbrücke sind Dauerbaustellen, gesperrt für alle (auch Blaulicht, Rad und Fuß); `sperrflaechen` der Karte enthalten sie, dazu Aue, Hafenbecken, Teich, Gebäude und die Innenflächen der Viertel.
+  - Abkürzungsfehler behoben: `ZEITEN.abkuerzung_max_m` (90 m) statt 30 Karteneinheiten (in Elbe Springs 300 m), und nur, wo die gerade Linie keine Sperrfläche quert. Vorher ging es zu Fuß gerade über die Aue.
+  - Weg vom Wohnviertel zur Wache knapp 1 km statt gut 200 m. Alarm bis umgezogen (ungünstigstes Haus): zu Fuß 11:28 (vorher 3:04), Fahrrad 4:51 (1:46), E-Bike 3:57 (1:34), Auto 3:10 (1:51). Das Auto fährt 50 statt 40 km/h (`HAUS_AUSBAU.auto.tempo_ms` 14) und braucht 30 statt 35 Sekunden zum Einsteigen und Parken; es liegt bei jedem Haus des Wohnviertels mehr als 30 Sekunden vor dem E-Bike.
+  - Zielzeiten: Anfahrtszuschlag der Feuerwehr in Elbe Springs nach der Stufe, in der eine Einsatzart dazukommt (`ANFAHRT_ELBE`: +10 Minuten bis Fortschritt 5, +3,5 bis 15, +1,5 danach), auf Eintreffen und Einsatzende; der Schaden wächst erst danach (`art.anfahrt_zuschlag_min`). Polizei und andere im Dienst an ihrem Gebäude behalten ihre Zeiten. Spielanfang zu Fuß: Katze im Baum 5 Sterne (vorher tagsüber 4); voll ausgebaut sechs gleichzeitige Einsätze mit Tagesschnitt mindestens 4,9.
+  - Umzug: `stadtumbau()` verschiebt alle gespeicherten Punkte eines Stands von Elbe Springs einmal in die neue Lage (Einsatzorte, Baustellen, Wege laufender Einsätze, Ereignisse, Müllabfuhr) und setzt `s.lage = 2`; ein zweiter Aufruf ändert nichts. Neue Stände beginnen mit `lage: 2`. Das Dorf rechnet unverändert.
+  - Neue Tests `test/stadtumbau.test.js` mit der echten Karte aus der App (`test/daten/elbe_karte.json`).
+
 ## 0.47.0
 
 - Einsatzspiel: Gleichzeitige Einsätze (Wunsch von Alex, 02.12.2026). Gilt genauso in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route. Konzept: `docs/einsatzspiel/GLEICHZEITIG.md`.
