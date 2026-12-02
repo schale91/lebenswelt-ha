@@ -107,7 +107,46 @@ function levelVon(app, besitzer) {
   }
 }
 
-/** Stand laden, bis jetzt fortschreiben, Abgeschlossenes ins Protokoll verschieben, speichern. */
+/**
+ * Sperre für den Einsatzstand (ab 0.46.11). Jede Route liest den Stand, schreibt ihn bis jetzt fort und speichert ihn
+ * wieder. Ohne Sperre überschrieb eine Abfrage, die vor einem Kauf gelesen hatte, den Kauf mit dem alten Stand: Die Münzen
+ * waren abgebucht, das Gekaufte fehlte. In einer Transaktion laufen Lesen, Rechnen und Speichern am Stück; PocketBase
+ * lässt Transaktionen nur nacheinander zu. fn bekommt die Datenbank der Transaktion und muss für alles Lesen und
+ * Schreiben diese benutzen (ein Schreiben über die äußere Datenbank würde auf das Ende der eigenen Transaktion warten).
+ * Push-Nachrichten gehen erst nach dem Speichern hinaus, damit die Datenbank nicht auf das Netz wartet.
+ */
+let nachher = null
+function gesperrt(app, fn) {
+  if (nachher) return fn(app) // schon in einer Sperre
+  const liste = (nachher = [])
+  let ergebnis
+  try {
+    app.runInTransaction((tx) => {
+      ergebnis = fn(tx)
+    })
+  } finally {
+    nachher = null
+  }
+  for (const f of liste) f(app)
+  return ergebnis
+}
+
+/** In einer Sperre erst nach dem Speichern ausführen, sonst sofort. */
+function danach(app, f) {
+  if (nachher) nachher.push(f)
+  else f(app)
+}
+
+/** Antwort einer Route, die den Einsatzstand ändert: fn(app) läuft in der Sperre und liefert [Status, Daten]. */
+function antworte(e, fn) {
+  const r = gesperrt(e.app, fn)
+  return e.json(r[0], r[1])
+}
+
+/**
+ * Stand laden, bis jetzt fortschreiben, Abgeschlossenes ins Protokoll verschieben, speichern. Immer in einer Sperre
+ * aufrufen (gesperrt oder antworte), zusammen mit allem, was den Stand danach noch ändert und speichert.
+ */
 function aktuell(app, besitzer, jetzt) {
   const R = regelwerkFuer(app, besitzer)
   const r = finde(app, besitzer, WELT, "stand")
@@ -145,18 +184,20 @@ function umweltFuer(app, besitzer) {
 function meldeNeue(app, besitzer, neu, jetzt) {
   const frisch = neu.filter((e) => e.status !== "verfallen" && e.meldung >= jetzt - 5 * 60 * 1000).slice(0, 3)
   if (!frisch.length) return
-  try {
-    const p = require(`${__hooks}/push.js`)
-    if (!p.eingerichtet()) return
-    for (const e of frisch) {
-      const art = R.EINSATZARTEN[e.art] || {}
-      const wer = art.org === "polizei" ? "Polizei" : "Feuerwehr"
-      const ort = S.ortName(R, e.ort)
-      p.sende(app, besitzer, { titel: `Einsatz: ${art.stichwort || e.art}`, text: `${wer} alarmiert${ort ? " · " + ort : ""}. Schau zu, wie es läuft.`, kanal: "einsatz", id: e.id, ttl_s: Math.max(60, Math.round(((e.ende || e.verfall) - jetzt) / 1000)) })
+  danach(app, (aussen) => {
+    try {
+      const p = require(`${__hooks}/push.js`)
+      if (!p.eingerichtet()) return
+      for (const e of frisch) {
+        const art = R.EINSATZARTEN[e.art] || {}
+        const wer = art.org === "polizei" ? "Polizei" : "Feuerwehr"
+        const ort = S.ortName(R, e.ort)
+        p.sende(aussen, besitzer, { titel: `Einsatz: ${art.stichwort || e.art}`, text: `${wer} alarmiert${ort ? " · " + ort : ""}. Schau zu, wie es läuft.`, kanal: "einsatz", id: e.id, ttl_s: Math.max(60, Math.round(((e.ende || e.verfall) - jetzt) / 1000)) })
+      }
+    } catch (err) {
+      console.log("Einsatzspiel: Push fehlgeschlagen", err)
     }
-  } catch (err) {
-    console.log("Einsatzspiel: Push fehlgeschlagen", err)
-  }
+  })
 }
 
 /** Push am Vorabend, wenn deine Tonne noch nicht an der Straße steht (einmal je Termin). */
@@ -164,12 +205,14 @@ function erinnereTonne(app, besitzer, R, stand, jetzt) {
   const T = M.erinnerungFaellig(R, stand, jetzt)
   if (!T) return
   stand.muell.termine[T.id].erinnert = true
-  try {
-    const p = require(`${__hooks}/push.js`)
-    if (p.eingerichtet()) p.sende(app, besitzer, { titel: "Morgen: " + R.ABFALL.arten[T.art].name, text: "Tonne an die Straße stellen und in der Lebenswelt antippen.", kanal: "allgemein", id: "muell_" + T.id, ttl_s: Math.max(60, Math.round((T.abfuhr_ab - jetzt) / 1000)) })
-  } catch (err) {
-    console.log("Müllabfuhr: Push fehlgeschlagen", err)
-  }
+  danach(app, (aussen) => {
+    try {
+      const p = require(`${__hooks}/push.js`)
+      if (p.eingerichtet()) p.sende(aussen, besitzer, { titel: "Morgen: " + R.ABFALL.arten[T.art].name, text: "Tonne an die Straße stellen und in der Lebenswelt antippen.", kanal: "allgemein", id: "muell_" + T.id, ttl_s: Math.max(60, Math.round((T.abfuhr_ab - jetzt) / 1000)) })
+    } catch (err) {
+      console.log("Müllabfuhr: Push fehlgeschlagen", err)
+    }
+  })
 }
 
 function speichere(app, besitzer, stand) {
@@ -324,4 +367,4 @@ function dwdWarnungen(h, token) {
 }
 
 
-module.exports = { umweltFuer, abfallAbgleich, M, regelwerkFuer, aktuell, speichere, schreibe, finde, lies, besitzerMitWelt, wetterAbgleich, wetterAus, R, S }
+module.exports = { umweltFuer, abfallAbgleich, M, regelwerkFuer, aktuell, gesperrt, antworte, speichere, schreibe, finde, lies, besitzerMitWelt, wetterAbgleich, wetterAus, R, S }

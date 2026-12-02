@@ -25,9 +25,10 @@ node werkzeuge/pruefe-regelwerk.js --baum
 node --test test/*.test.js
 python3 test/ais_test.py
 POCKETBASE=/pfad/zu/pocketbase node werkzeuge/pruefe-start.js
+POCKETBASE=/pfad/zu/pocketbase node werkzeuge/pruefe-wettlauf.js
 ```
 
-Die Startprobe startet PocketBase mit allen Hooks und Migrationen und fragt die wichtigsten Routen ab. Alles zusammen läuft bei jedem Pull Request als Action „Tests“. Die Ende-zu-Ende-Tests mit der App stehen in [`docs/ARBEITSABLAUF.md`](docs/ARBEITSABLAUF.md#änderungen-am-add-on).
+Die Startprobe startet PocketBase mit allen Hooks und Migrationen und fragt die wichtigsten Routen ab. Die Wettlaufprobe prüft, dass Änderungen am Einsatzstand bei gleichzeitigen Abfragen nicht verloren gehen. Alles zusammen läuft bei jedem Pull Request als Action „Tests“. Die Ende-zu-Ende-Tests mit der App stehen in [`docs/ARBEITSABLAUF.md`](docs/ARBEITSABLAUF.md#änderungen-am-add-on).
 
 ## Daten aus Home Assistant
 

@@ -16,8 +16,10 @@ routerAdd("GET", "/api/lebenswelt/einsatz/stand", (e) => {
   const ich = h.benutzer(e)
   if (!ich) return e.json(401, h.KEINE_PERSON)
   const jetzt = Date.now()
-  const a = d.aktuell(e.app, ich.id, jetzt)
-  return e.json(200, { jetzt: jetzt, version: d.R.VERSION, wetter: a.wetter, warnungen: a.warnungen, stand: a.stand })
+  return d.antworte(e, (app) => {
+    const a = d.aktuell(app, ich.id, jetzt)
+    return [200, { jetzt: jetzt, version: d.R.VERSION, wetter: a.wetter, warnungen: a.warnungen, stand: a.stand }]
+  })
 })
 
 // Abgeschlossene Einsätze (Protokoll), neueste zuerst. ?seit=<ms> liefert nur neuere.
@@ -41,28 +43,30 @@ routerAdd("POST", "/api/lebenswelt/einsatz/kaufen", (e) => {
   if (!ich) return e.json(401, h.KEINE_PERSON)
   const auftrag = e.requestInfo().body || {}
   const jetzt = Date.now()
-  const a = d.aktuell(e.app, ich.id, jetzt)
-  const k = d.S.kaufe(a.stand, auftrag, jetzt, d.regelwerkFuer(e.app, ich.id))
-  if (k.fehler) return e.json(400, { fehler: k.fehler })
+  return d.antworte(e, (app) => {
+    const a = d.aktuell(app, ich.id, jetzt)
+    const k = d.S.kaufe(a.stand, auftrag, jetzt, d.regelwerkFuer(app, ich.id))
+    if (k.fehler) return [400, { fehler: k.fehler }]
 
-  let r = h.spielstandVon(e.app, ich.id)
-  const daten = r ? JSON.parse(toString(r.get("daten")) || "null") : null
-  // Erst nachziehen, was dieser Spielstand noch nicht kennt, dann den neuen Kauf buchen
-  const vorher = kb.abgleich(daten, a.stand.ausgaben).daten
-  const b = kb.buche(vorher, k.preis, jetzt, k.buchung || (auftrag.art || "") + ":" + (auftrag.id || ""))
-  if (b.fehler) return e.json(409, { fehler: b.fehler })
-  const stand = k.stand
-  stand.ausgaben.push(b.ausgabe)
-  d.speichere(e.app, ich.id, stand)
-  if (!r) {
-    r = new Record(e.app.findCollectionByNameOrId("spielstaende"))
-    r.set("benutzer", ich.id)
-    r.set("name", ich.anzeige || ich.name)
-  }
-  r.set("zeit", jetzt)
-  r.set("daten", b.daten)
-  e.app.save(r)
-  return e.json(200, { ok: true, preis: k.preis, muenzen: b.daten.state.muenzen, zeit: jetzt, bekannt: jetzt, stand: stand })
+    let r = h.spielstandVon(app, ich.id)
+    const daten = r ? JSON.parse(toString(r.get("daten")) || "null") : null
+    // Erst nachziehen, was dieser Spielstand noch nicht kennt, dann den neuen Kauf buchen
+    const vorher = kb.abgleich(daten, a.stand.ausgaben).daten
+    const b = kb.buche(vorher, k.preis, jetzt, k.buchung || (auftrag.art || "") + ":" + (auftrag.id || ""))
+    if (b.fehler) return [409, { fehler: b.fehler }]
+    const stand = k.stand
+    stand.ausgaben.push(b.ausgabe)
+    d.speichere(app, ich.id, stand)
+    if (!r) {
+      r = new Record(app.findCollectionByNameOrId("spielstaende"))
+      r.set("benutzer", ich.id)
+      r.set("name", ich.anzeige || ich.name)
+    }
+    r.set("zeit", jetzt)
+    r.set("daten", b.daten)
+    app.save(r)
+    return [200, { ok: true, preis: k.preis, muenzen: b.daten.state.muenzen, zeit: jetzt, bekannt: jetzt, stand: stand }]
+  })
 })
 
 routerAdd("POST", "/api/lebenswelt/einsatz/einraeumen", (e) => {
@@ -70,11 +74,13 @@ routerAdd("POST", "/api/lebenswelt/einsatz/einraeumen", (e) => {
   const d = require(`${__hooks}/einsatz/dienst.js`)
   const ich = h.benutzer(e)
   if (!ich) return e.json(401, h.KEINE_PERSON)
-  const a = d.aktuell(e.app, ich.id, Date.now())
-  const r = d.S.einraeumen(a.stand, e.requestInfo().body || {}, d.regelwerkFuer(e.app, ich.id))
-  if (r.fehler) return e.json(400, { fehler: r.fehler })
-  d.speichere(e.app, ich.id, r.stand)
-  return e.json(200, { ok: true, stand: r.stand })
+  return d.antworte(e, (app) => {
+    const a = d.aktuell(app, ich.id, Date.now())
+    const r = d.S.einraeumen(a.stand, e.requestInfo().body || {}, d.regelwerkFuer(app, ich.id))
+    if (r.fehler) return [400, { fehler: r.fehler }]
+    d.speichere(app, ich.id, r.stand)
+    return [200, { ok: true, stand: r.stand }]
+  })
 })
 
 // Name und Anrede einer Einsatzkraft (frei wählbar; echte Namen bleiben in dieser Datenbank)
@@ -84,46 +90,48 @@ routerAdd("POST", "/api/lebenswelt/einsatz/personal", (e) => {
   const ich = h.benutzer(e)
   if (!ich) return e.json(401, h.KEINE_PERSON)
   const body = e.requestInfo().body || {}
-  const a = d.aktuell(e.app, ich.id, Date.now())
-  const p = a.stand.personal.find((x) => x.id === body.ziel)
-  if (!p) return e.json(404, { fehler: "Unbekannte Person." })
-  // Verabschieden: Person zieht weg, leeres Haus wird abgerissen, ein frischer Bauplatzkauf erstattet
-  if (body.verabschieden) {
-    const jetzt = Date.now()
-    const v = d.S.verabschiede(a.stand, p.id, jetzt)
-    if (v.fehler) return e.json(400, { fehler: v.fehler })
-    if (v.erstattung > 0) {
-      const kb = require(`${__hooks}/einsatz/kaufbuch.js`)
-      let r = h.spielstandVon(e.app, ich.id)
-      const daten = r ? JSON.parse(toString(r.get("daten")) || "null") : null
-      const vorher = kb.abgleich(daten, a.stand.ausgaben).daten
-      // Negativer Betrag: das Kaufbuch schreibt die Münzen wieder gut
-      const b = kb.buche(vorher, -v.erstattung, jetzt, "erstattung:bauplatz:" + v.bauplatz)
-      v.stand.ausgaben.push(b.ausgabe)
-      if (r) {
-        r.set("zeit", jetzt)
-        r.set("daten", b.daten)
-        e.app.save(r)
+  return d.antworte(e, (app) => {
+    const a = d.aktuell(app, ich.id, Date.now())
+    const p = a.stand.personal.find((x) => x.id === body.ziel)
+    if (!p) return [404, { fehler: "Unbekannte Person." }]
+    // Verabschieden: Person zieht weg, leeres Haus wird abgerissen, ein frischer Bauplatzkauf erstattet
+    if (body.verabschieden) {
+      const jetzt = Date.now()
+      const v = d.S.verabschiede(a.stand, p.id, jetzt)
+      if (v.fehler) return [400, { fehler: v.fehler }]
+      if (v.erstattung > 0) {
+        const kb = require(`${__hooks}/einsatz/kaufbuch.js`)
+        let r = h.spielstandVon(app, ich.id)
+        const daten = r ? JSON.parse(toString(r.get("daten")) || "null") : null
+        const vorher = kb.abgleich(daten, a.stand.ausgaben).daten
+        // Negativer Betrag: das Kaufbuch schreibt die Münzen wieder gut
+        const b = kb.buche(vorher, -v.erstattung, jetzt, "erstattung:bauplatz:" + v.bauplatz)
+        v.stand.ausgaben.push(b.ausgabe)
+        if (r) {
+          r.set("zeit", jetzt)
+          r.set("daten", b.daten)
+          app.save(r)
+        }
       }
+      d.speichere(app, ich.id, v.stand)
+      return [200, { ok: true, erstattung: v.erstattung, text: v.text, stand: v.stand }]
     }
-    d.speichere(e.app, ich.id, v.stand)
-    return e.json(200, { ok: true, erstattung: v.erstattung, text: v.text, stand: v.stand })
-  }
-  // Job vergeben (Einwohneramt): prüft freie Stellen, Polizei und Rettungsdienst behalten ihren Dienst
-  if (body.job) {
-    const j = d.S.setzeJob(a.stand, p.id, body.job, d.regelwerkFuer(e.app, ich.id))
-    if (j.fehler) return e.json(400, { fehler: j.fehler })
-    d.speichere(e.app, ich.id, j.stand)
-    return e.json(200, { ok: true, person: j.stand.personal.find((x) => x.id === p.id), stand: j.stand })
-  }
-  if (body.name !== undefined) p.name = String(body.name).slice(0, 40)
-  if (body.anrede !== undefined) p.anrede = String(body.anrede).slice(0, 30)
-  if (body.aussehen !== undefined && /^[a-z0-9_]{0,24}$/.test(String(body.aussehen))) {
-    if (body.aussehen) p.aussehen = String(body.aussehen)
-    else delete p.aussehen
-  }
-  d.speichere(e.app, ich.id, a.stand)
-  return e.json(200, { ok: true, person: p })
+    // Job vergeben (Einwohneramt): prüft freie Stellen, Polizei und Rettungsdienst behalten ihren Dienst
+    if (body.job) {
+      const j = d.S.setzeJob(a.stand, p.id, body.job, d.regelwerkFuer(app, ich.id))
+      if (j.fehler) return [400, { fehler: j.fehler }]
+      d.speichere(app, ich.id, j.stand)
+      return [200, { ok: true, person: j.stand.personal.find((x) => x.id === p.id), stand: j.stand }]
+    }
+    if (body.name !== undefined) p.name = String(body.name).slice(0, 40)
+    if (body.anrede !== undefined) p.anrede = String(body.anrede).slice(0, 30)
+    if (body.aussehen !== undefined && /^[a-z0-9_]{0,24}$/.test(String(body.aussehen))) {
+      if (body.aussehen) p.aussehen = String(body.aussehen)
+      else delete p.aussehen
+    }
+    d.speichere(app, ich.id, a.stand)
+    return [200, { ok: true, person: p }]
+  })
 })
 
 // Einsatz sofort auslösen (zum Ausprobieren); ohne "art" eine zufällige gekaufte Einsatzart
@@ -134,11 +142,13 @@ routerAdd("POST", "/api/lebenswelt/einsatz/sofort", (e) => {
   if (!ich) return e.json(401, h.KEINE_PERSON)
   const body = e.requestInfo().body || {}
   const jetzt = Date.now()
-  const a = d.aktuell(e.app, ich.id, jetzt)
-  const r = d.S.sofort(a.stand, body.art ? String(body.art) : null, jetzt, () => a.wetter, d.regelwerkFuer(e.app, ich.id))
-  if (r.fehler) return e.json(400, { fehler: r.fehler })
-  d.speichere(e.app, ich.id, r.stand)
-  return e.json(200, { ok: true, einsatz: r.einsatz, stand: r.stand })
+  return d.antworte(e, (app) => {
+    const a = d.aktuell(app, ich.id, jetzt)
+    const r = d.S.sofort(a.stand, body.art ? String(body.art) : null, jetzt, () => a.wetter, d.regelwerkFuer(app, ich.id))
+    if (r.fehler) return [400, { fehler: r.fehler }]
+    d.speichere(app, ich.id, r.stand)
+    return [200, { ok: true, einsatz: r.einsatz, stand: r.stand }]
+  })
 })
 
 // Minutentakt: Einsätze entstehen und verfallen auch, wenn die App zu ist
@@ -147,7 +157,7 @@ cronAdd("einsatz", "* * * * *", () => {
   const jetzt = Date.now()
   for (const b of d.besitzerMitWelt($app)) {
     try {
-      d.aktuell($app, b, jetzt)
+      d.gesperrt($app, (app) => d.aktuell(app, b, jetzt))
     } catch (err) {
       console.log("Einsatzspiel: Fortschreiben fehlgeschlagen", err)
     }
@@ -173,22 +183,24 @@ routerAdd("POST", "/api/lebenswelt/einsatz/neustart", (e) => {
   const auftrag = e.requestInfo().body || {}
   if (auftrag.welt !== "elbe") return e.json(400, { fehler: "Neustart nur für Elbe Springs." })
   const jetzt = Date.now()
-  const a = d.aktuell(e.app, ich.id, jetzt)
-  const n = d.S.neustart(a.stand, jetzt, d.regelwerkFuer(e.app, ich.id))
-  if (n.fehler) return e.json(409, { fehler: n.fehler })
-  d.schreibe(e.app, ich.id, "einsatzwelt", "archiv_dorf", a.stand)
-  let r = h.spielstandVon(e.app, ich.id)
-  const daten = r ? JSON.parse(toString(r.get("daten")) || "null") : null
-  // Gutschrift und alles, was dieser Spielstand noch nicht kennt, über das Kaufbuch verrechnen
-  const ab = kb.abgleich(daten, n.stand.ausgaben)
-  d.speichere(e.app, ich.id, n.stand)
-  if (r && ab.nachgezogen) {
-    r.set("zeit", jetzt)
-    r.set("daten", ab.daten)
-    e.app.save(r)
-  }
-  const st = ab.daten && ab.daten.state
-  return e.json(200, { ok: true, erstattung: n.erstattung, muenzen: st ? st.muenzen : null, bekannt: st ? st.einsatzAusgabenBekannt || jetzt : jetzt, zeit: jetzt, stand: n.stand })
+  return d.antworte(e, (app) => {
+    const a = d.aktuell(app, ich.id, jetzt)
+    const n = d.S.neustart(a.stand, jetzt, d.regelwerkFuer(app, ich.id))
+    if (n.fehler) return [409, { fehler: n.fehler }]
+    d.schreibe(app, ich.id, "einsatzwelt", "archiv_dorf", a.stand)
+    let r = h.spielstandVon(app, ich.id)
+    const daten = r ? JSON.parse(toString(r.get("daten")) || "null") : null
+    // Gutschrift und alles, was dieser Spielstand noch nicht kennt, über das Kaufbuch verrechnen
+    const ab = kb.abgleich(daten, n.stand.ausgaben)
+    d.speichere(app, ich.id, n.stand)
+    if (r && ab.nachgezogen) {
+      r.set("zeit", jetzt)
+      r.set("daten", ab.daten)
+      app.save(r)
+    }
+    const st = ab.daten && ab.daten.state
+    return [200, { ok: true, erstattung: n.erstattung, muenzen: st ? st.muenzen : null, bekannt: st ? st.einsatzAusgabenBekannt || jetzt : jetzt, zeit: jetzt, stand: n.stand }]
+  })
 })
 
 // ---------- Müllabfuhr nach dem echten Abfallkalender (docs/integrationen/KONZEPT.md, Abschnitt 4) ----------
@@ -200,8 +212,10 @@ routerAdd("GET", "/api/lebenswelt/muell", (e) => {
   const ich = h.benutzer(e)
   if (!ich) return e.json(401, h.KEINE_PERSON)
   const jetzt = Date.now()
-  const a = d.aktuell(e.app, ich.id, jetzt)
-  return e.json(200, { jetzt, arten: d.R.ABFALL.arten, muell: a.stand.muell || null })
+  return d.antworte(e, (app) => {
+    const a = d.aktuell(app, ich.id, jetzt)
+    return [200, { jetzt, arten: d.R.ABFALL.arten, muell: a.stand.muell || null }]
+  })
 })
 
 // Tonne an die Straße stellen oder reinholen: {haus: "zuhause" | Wohnhaus, art: "bio" | …, rein?: true}
@@ -211,11 +225,13 @@ routerAdd("POST", "/api/lebenswelt/muell/tonne", (e) => {
   const ich = h.benutzer(e)
   if (!ich) return e.json(401, h.KEINE_PERSON)
   const jetzt = Date.now()
-  const a = d.aktuell(e.app, ich.id, jetzt)
-  const r = d.M.tonne(d.regelwerkFuer(e.app, ich.id), a.stand, e.requestInfo().body || {}, jetzt)
-  if (r.fehler) return e.json(400, { fehler: r.fehler })
-  d.speichere(e.app, ich.id, r.stand)
-  return e.json(200, { ok: true, richtig: r.richtig, text: r.text, muell: r.stand.muell })
+  return d.antworte(e, (app) => {
+    const a = d.aktuell(app, ich.id, jetzt)
+    const r = d.M.tonne(d.regelwerkFuer(app, ich.id), a.stand, e.requestInfo().body || {}, jetzt)
+    if (r.fehler) return [400, { fehler: r.fehler }]
+    d.speichere(app, ich.id, r.stand)
+    return [200, { ok: true, richtig: r.richtig, text: r.text, muell: r.stand.muell }]
+  })
 })
 
 // XP einer erledigten Abfuhr abholen: {termin?} (ohne termin alle). Die App bucht die XP selbst.
@@ -225,10 +241,12 @@ routerAdd("POST", "/api/lebenswelt/muell/abholen", (e) => {
   const ich = h.benutzer(e)
   if (!ich) return e.json(401, h.KEINE_PERSON)
   const body = e.requestInfo().body || {}
-  const a = d.aktuell(e.app, ich.id, Date.now())
-  const r = d.M.abholen(a.stand, body.termin ? String(body.termin) : null)
-  if (r.xp) d.speichere(e.app, ich.id, r.stand)
-  return e.json(200, { ok: true, xp: r.xp, muell: r.stand.muell })
+  return d.antworte(e, (app) => {
+    const a = d.aktuell(app, ich.id, Date.now())
+    const r = d.M.abholen(a.stand, body.termin ? String(body.termin) : null)
+    if (r.xp) d.speichere(app, ich.id, r.stand)
+    return [200, { ok: true, xp: r.xp, muell: r.stand.muell }]
+  })
 })
 
 // Abfallkalender sofort neu lesen (sonst stündlich)

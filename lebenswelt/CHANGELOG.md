@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.46.11
+
+- Einsatzspiel: Käufe und andere Änderungen gehen nicht mehr verloren, wenn gleichzeitig der Stand abgefragt wird (gefunden am 02.12.2026 im Ende-zu-Ende-Test: „Gewerbe erschließen“ war bezahlt, das Viertel fehlte). Jede Route las den Stand, schrieb ihn bis jetzt fort und speicherte ihn wieder, ohne Sperre; eine Abfrage oder der Minutentakt, die vor dem Kauf gelesen hatten, überschrieben ihn danach mit dem alten Stand. Jetzt laufen Lesen, Rechnen und Speichern je Aufruf in einer Transaktion (`gesperrt` und `antworte` in `einsatz/dienst.js`); das gilt für alle Routen unter `/api/lebenswelt/einsatz/*` und `/api/lebenswelt/muell*`, den Minutentakt und den Umzug der Welt aufs Handy (`GET /api/lebenswelt/fit/einsatz`). Push-Nachrichten gehen erst nach dem Speichern hinaus. Antworten und Regeln bleiben gleich.
+- Neue Probe `werkzeuge/pruefe-wettlauf.js` in der Aktion „Tests“: 60 Änderungen bei je sechs gleichzeitigen Abfragen, keine darf fehlen (vorher gingen dabei 39 von 60 verloren).
+
 ## 0.46.10
 
 - Einsatzspiel: Der Gerätewart belädt und entlädt die Feuerwehrfahrzeuge selbst (Wunsch von Alex, 30.11.2026). Gilt genauso in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet. Konzept: `docs/einsatzspiel/GERAETEWART.md`.
