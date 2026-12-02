@@ -512,9 +512,32 @@ const HAUS_AUSBAU = {
   zu_fuss: { name: "zu Fuß", tempo_ms: 1.6, extra_s: 0, preis: 0 },
   fahrrad: { name: "Fahrrad", tempo_ms: 5, extra_s: 10, preis: 120 },
   ebike: { name: "E-Bike", tempo_ms: 7, extra_s: 10, preis: 450, voraussetzung: "fahrrad" },
-  auto: { name: "Auto", tempo_ms: 11, extra_s: 35, preis: 1500 },
+  auto: { name: "Auto", tempo_ms: 14, extra_s: 30, preis: 1500 },
   einliegerwohnung: { name: "Einliegerwohnung (eine weitere Einsatzkraft zieht ein)", bewohner: 1, preis: 2500, bauzeit_h: 6 },
-  // extra_s beim Auto: einsteigen und am Gerätehaus parken. Der Parkplatz im Gebäudeausbau senkt das.
+  // extra_s beim Auto: zum Auto, einsteigen, ausparken und am Gerätehaus parken. Der Parkplatz im Gebäudeausbau senkt
+  // das. Seit dem Stadtumbau (0.48.0, Wunsch von Alex: Fahrzeuge sollen messbar zählen) fährt das Auto innerorts 50 km/h
+  // (vorher 11 m/s und 35 s, damit war es langsamer als das E-Bike). Vom hintersten Haus unten links zur Wache, Alarm
+  // bis Ankunft mit Sirene: zu Fuß 11:28, Fahrrad 4:51, E-Bike 3:57, Auto 3:10 (vorher 3:04, 1:46, 1:34, 1:51).
+}
+
+/**
+ * Zuschlag auf die Zielzeiten der Feuerwehr in Elbe Springs seit dem Stadtumbau (0.48.0, Karte mit lage 2): Die Kräfte
+ * wohnen jetzt unten links und müssen außen herum über zwei Brücken zur Wache, etwa 1 km. Die Ziele der Einsatzarten
+ * stammen aus der Zeit, als das Wohnviertel neben der Wache lag. Der Zuschlag gleicht den längeren Weg aus, und zwar mit
+ * dem Verkehrsmittel, das man an dieser Stelle der Freischaltreihe haben kann: am Anfang zu Fuß (etwa 11 statt 3 Minuten),
+ * in der Mitte mit dem Fahrrad (5 statt 2), später mit dem Auto (gut 3 statt 2). Wer langsamer kommt, verliert Sterne;
+ * wer schneller kommt, gewinnt Zeit. Gilt nur für die Feuerwehr, deren Kräfte von zu Hause kommen (heimweg).
+ * bis: Fortschritt der Einsatzart in der Freischaltreihe (einschließlich), min: Minuten auf ziel_eintreffen_min und
+ * ziel_ende_min. Einsatzarten außerhalb der Reihe (Folgeeinsätze) bekommen den letzten Zuschlag.
+ */
+const ANFAHRT_ELBE = {
+  lage: 2,
+  orgs: ["feuerwehr"],
+  zuschlag: [
+    { bis: 5, min: 10, mittel: "zu_fuss" },
+    { bis: 15, min: 3.5, mittel: "fahrrad" },
+    { bis: 30, min: 1.5, mittel: "auto" },
+  ],
 }
 
 /**
@@ -2957,6 +2980,7 @@ module.exports = {
   WETTER,
   ALARMIERUNG,
   HAUS_AUSBAU,
+  ANFAHRT_ELBE,
   ORGANISATIONEN,
   EXTERN,
   FREISCHALTUNG_LEVEL,

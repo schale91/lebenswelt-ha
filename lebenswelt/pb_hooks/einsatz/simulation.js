@@ -2393,7 +2393,8 @@ function bewerte(R, s, e) {
     const mangel = Object.entries(art.psa).filter(([teil, stufe]) => tabelle[teil] && leute.some((p) => (p.psa[teil] || 0) < stufe))
     if (mangel.length) ziehe("psa", R.STERNE.psa_unzureichend, "Schutzausrüstung reicht nicht: " + mangel.map(([t]) => (R.PSA_NAMEN && R.PSA_NAMEN[t]) || t).join(", ") + ".")
   }
-  if (art.wachstum && art.wachstum * pl.verzug_min > 1) ziehe("schaden", R.STERNE.schaden_hoch, "Das Feuer hatte sich bis zum Eintreffen stark ausgebreitet.")
+  // Stadtumbau (0.48.0): Der längere Weg zur Wache, für den das Ziel einen Zuschlag hat (ANFAHRT_ELBE), zählt hier nicht
+  if (art.wachstum && art.wachstum * Math.max(0, pl.verzug_min - (art.anfahrt_zuschlag_min || 0)) > 1) ziehe("schaden", R.STERNE.schaden_hoch, "Das Feuer hatte sich bis zum Eintreffen stark ausgebreitet.")
   for (const r of art.regeln || []) {
     const regel = R.REGELN[r]
     if (regel.sperrt) {
