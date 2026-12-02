@@ -1686,7 +1686,7 @@ function amGeraetehaus(R, p, t) {
 
 /**
  * Gleichzeitige Einsätze: Welche anderen Einsätze derselben Organisation binden zum Zeitpunkt t eigene Kräfte (alarmiert
- * oder vor Ort bis zur Einsatzbereitschaft, oder wartend)? Teile derselben Lage (Folgeeinsätze, Großlage) zählen nicht.
+ * oder vor Ort bis zur Einsatzbereitschaft)? Teile derselben Lage (Folgeeinsätze, Großlage) zählen nicht.
  */
 function gleichzeitigMit(R, s, e, t) {
   const org = R.EINSATZARTEN[e.art].org
@@ -1698,8 +1698,8 @@ function gleichzeitigMit(R, s, e, t) {
   const meine = lage(e)
   return s.laufend.filter((x) => {
     if (x === e || x.id === e.id || !R.EINSATZARTEN[x.art] || R.EINSATZARTEN[x.art].org !== org) return false
-    if (x.meldung > t || lage(x) === meine) return false
-    if (x.wartet) return true
+    // Wartende binden niemanden (es fehlt Gerät oder es ist niemand frei): kein Zweitalarm ihretwegen
+    if (x.meldung > t || x.wartet || lage(x) === meine) return false
     if (x.status !== "alarmiert" && x.status !== "vor_ort") return false
     return Boolean(x.plan && !x.plan.extern && x.plan.einsatzbereit > t && (x.plan.personen || []).length)
   })

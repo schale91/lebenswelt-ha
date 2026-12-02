@@ -65,7 +65,7 @@ heim. Im Stand: `p.am_fw = {seit, ab, bis, einsatz}`, im Plan `personen[].bereit
 ### 2. Zweitalarm und Nachalarmierung
 
 - Ein Einsatz, der gemeldet wird, während eigene Kräfte noch in einem anderen Einsatz derselben Organisation sind
-  (alarmiert oder vor Ort bis zur Einsatzbereitschaft, oder wartend), bekommt `e.gleichzeitig = {nr, mit, gebunden,
+  (alarmiert oder vor Ort bis zur Einsatzbereitschaft; wer selbst nur wartet, bindet niemanden), bekommt `e.gleichzeitig = {nr, mit, gebunden,
   bereitschaft}`: der wievielte gleichzeitige Einsatz, mit welchen Einsätzen, wie viele Kräfte gebunden sind und wie
   viele in Bereitschaft. Teile derselben Lage (Folgeeinsätze, Großlage) zählen nicht.
 - Alarmiert werden alle freien Mitglieder: zu Hause, auf dem Heimweg, in Bereitschaft. Sie rücken mit einem freien
