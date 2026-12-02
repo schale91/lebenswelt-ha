@@ -155,6 +155,9 @@ den Vierteln verschoben haben.
   Sterne am Anfang, in der Mitte und voll ausgebaut, Umzug), dazu alle bisherigen Tests.
 - App: `karte_daten.test.ts` (Karte als Testdaten, Wegzeiten im Steckbrief wie im Add-on), `dauerbaustelle.test.ts`
   (Absperrung, Zeichen, nichts im Rasen), angepasste Tests für Raster, Vorfahrt, Viertelschilder und Wachausbau.
+- Ende zu Ende: `e2e/stadtumbau.e2e.ts` (Alex) und derselbe Ablauf in `e2e/fitness.e2e.ts` (Papa): Stand zieht in die
+  neue Lage, Dauerbaustellen stehen, das Wohnhaus zeigt die Zeiten je Verkehrsmittel. `verkehrhilfen.ts` prüft die
+  Kreuzungen der neuen Lage.
 
 ## 8. Risiken und offene Punkte
 
