@@ -408,20 +408,62 @@ function linienLaenge(punkte) {
 
 /**
  * Weg zu Fuß und mit dem Rad: auf dem Gehweg entlang der Straßen. Nur am Anfang und am Ende darf über Hof, Platz oder
- * Garten abgekürzt werden, höchstens ZEITEN.abkuerzung_max (z. B. vom Gehweg über den Hof zum Feuerwehrhaus).
+ * Garten abgekürzt werden, höchstens ZEITEN.abkuerzung_max_m Meter (z. B. vom Gehweg über den Hof zum Feuerwehrhaus),
+ * und nur, wo die gerade Linie kein Wasser, kein Gebäude und keine Baustelle quert (SPERRFLAECHEN der Karte).
+ * Bis 0.47 stand die Grenze in Karteneinheiten (30); in Elbe Springs mit 10 m je Einheit waren das 300 m, und zu Fuß
+ * ging es fast immer gerade, auch über die Aue.
  */
 function fussroute(R, p, q) {
   return gemerkt(R, "fuss", p, q, () => fussrouteRoh(R, p, q))
 }
 
+/** Höchste Abkürzung in Karteneinheiten */
+function abkuerzungMax(R) {
+  const Z = R.ZEITEN || {}
+  if (typeof Z.abkuerzung_max_m === "number") return Z.abkuerzung_max_m / (R.METER_JE_EINHEIT || 1)
+  return Z.abkuerzung_max || 0
+}
+
+/** Schneidet die Strecke p–q das Innere des Rechtecks f? (Liang-Barsky) */
+function schneidetFlaeche(p, q, f) {
+  const dx = q.x - p.x
+  const dz = q.z - p.z
+  let t0 = 0
+  let t1 = 1
+  const kanten = [
+    [-dx, p.x - f.x0],
+    [dx, f.x1 - p.x],
+    [-dz, p.z - f.z0],
+    [dz, f.z1 - p.z],
+  ]
+  for (const [a, b] of kanten) {
+    if (a === 0) {
+      if (b <= 0) return false
+    } else {
+      const t = b / a
+      if (a < 0) t0 = Math.max(t0, t)
+      else t1 = Math.min(t1, t)
+      if (t0 >= t1) return false
+    }
+  }
+  return t1 - t0 > 1e-6
+}
+
+/** Geht es von p gerade nach q, ohne Wasser, Gebäude oder Baustelle zu queren? */
+function geradeFrei(R, p, q) {
+  const flaechen = R.SPERRFLAECHEN || []
+  for (const f of flaechen) if (schneidetFlaeche(p, q, f)) return false
+  return true
+}
+
 function fussrouteRoh(R, p, q) {
-  const nah = (R.ZEITEN && R.ZEITEN.abkuerzung_max) || 0
-  if (luftlinie(p, q) <= nah) return [p, q]
+  const nah = abkuerzungMax(R)
+  if (luftlinie(p, q) <= nah && geradeFrei(R, p, q)) return [p, q]
   let best = strassenroute(R, p, q)
   let bestL = linienLaenge(best)
   const N = netz(R)
-  const vorn = N.knoten.filter((k) => luftlinie(p, k) <= nah)
-  const hinten = N.knoten.filter((k) => luftlinie(q, k) <= nah)
+  const vorn = N.knoten.filter((k) => luftlinie(p, k) <= nah && geradeFrei(R, p, k))
+  const hinten = N.knoten.filter((k) => luftlinie(q, k) <= nah && geradeFrei(R, k, q))
   const pruefe = (route) => {
     const l = linienLaenge(route)
     if (l < bestL - 0.01) {
@@ -651,6 +693,8 @@ function neuerStand(R, jetzt, saat) {
     // Erschlossene Viertel von Elbe Springs (ohne die, die es von Anfang an gibt)
     viertel: [],
     bis: jetzt,
+    // Lage von Elbe Springs (Stadtumbau 0.48.0): neu angelegt schon in der Lage der Karte
+    lage: R.KARTE_LAGE === STADT_LAGE ? STADT_LAGE : undefined,
     zufall: saat === undefined ? jetzt % 100000 : saat,
     einsatzarten: {},
     freigeschaltet: [],
@@ -1169,6 +1213,72 @@ function bauFelder(s) {
   if (s.level === undefined) s.level = 0
   for (const g of ["sportplatz", "werkstatt", "bauhof", "rettungswache", "drk_unterkunft", "wachstation", "thw_unterkunft", "deponie"]) if (s.gebaeude && s.gebaeude[g] === undefined) s.gebaeude[g] = 0
   for (const o of ["werkstatt", "bauhof", "rettungsdienst", "drk", "dlrg", "thw"]) if (s.lager && !s.lager[o]) s.lager[o] = {}
+}
+
+// ---------- Stadtumbau Elbe Springs (0.48.0) ----------
+
+/**
+ * Lage der Stadt seit dem Stadtumbau (02.12.2026, docs/einsatzspiel/STADTUMBAU.md): Links der Aue von oben nach unten
+ * Wache, Mein Alltag, Ortsmitte, Wohnviertel; der Kirchweg rechts auf dem alten Platz der Wache. Jedes Viertel ist als
+ * Ganzes gewandert, mit der Straße vor seinen Häusern. Verschiebung in Kacheln für einen Punkt der alten Lage, oder null.
+ */
+const STADT_LAGE = 2
+function stadtumbauVerschiebung(x, z) {
+  if (x < 12 && z >= 6 && z < 14) return [0, 10] // Mein Alltag mit der Nordstraße davor
+  if (x < 12 && z >= 14 && z < 24) return [0, 20] // Wohnviertel mit der Mittelstraße davor
+  if (x >= 20 && x < 32 && z >= 14 && z < 24) return [-20, -8] // Wache mit der Mittelstraße davor
+  if (x < 12 && z >= 34 && z < 44) return [20, -20] // Kirchweg mit der Südrandstraße davor
+  return null
+}
+
+/** Punkt der alten Lage in der neuen (gerundet wie gespeichert) */
+function stadtumbauPunkt(x, z) {
+  const v = stadtumbauVerschiebung(x, z)
+  return v ? [Math.round((x + v[0]) * 100) / 100, Math.round((z + v[1]) * 100) / 100] : [x, z]
+}
+
+/**
+ * Zieht einen Stand von Elbe Springs einmal in die neue Lage um, sobald die Karte der App die neue Lage hat
+ * (R.KARTE_LAGE, karte.js): So passen gespeicherte Punkte immer zur Karte, mit der gerechnet wird. Umgezogen wird jeder
+ * gespeicherte Punkt: Einsatzorte "punkt:x:z", Orte von Baustellen und Bauchronik, Wege, Halte und Wasserstellen
+ * laufender Einsätze, angemeldete Ereignisse und Fahrten der Müllabfuhr. Ids (Orte, Bauplätze, Zufallsorte) bleiben,
+ * die neue Karte sagt, wo sie jetzt liegen. Danach steht s.lage = 2; ein zweiter Aufruf ändert nichts.
+ */
+function stadtumbau(R, s) {
+  if (!s || s.welt !== "elbe" || (Number(s.lage) || 0) >= STADT_LAGE || R.KARTE_LAGE !== STADT_LAGE) return false
+  const zahl = (v) => typeof v === "number" && isFinite(v)
+  const ort = (o) => {
+    const m = /^punkt:(-?[\d.]+):(-?[\d.]+)$/.exec(o)
+    if (!m) return o
+    const [x, z] = stadtumbauPunkt(Number(m[1]), Number(m[2]))
+    return "punkt:" + Math.round(x * 10) / 10 + ":" + Math.round(z * 10) / 10
+  }
+  const geh = (v, tiefe) => {
+    if (!v || typeof v !== "object" || tiefe > 12) return
+    if (Array.isArray(v)) {
+      for (let i = 0; i < v.length; i++) {
+        const x = v[i]
+        if (Array.isArray(x) && x.length === 2 && zahl(x[0]) && zahl(x[1])) v[i] = stadtumbauPunkt(x[0], x[1])
+        else if (typeof x === "string") v[i] = x.indexOf("punkt:") === 0 ? ort(x) : x
+        else geh(x, tiefe + 1)
+      }
+      return
+    }
+    if (zahl(v.x) && zahl(v.z)) {
+      const [x, z] = stadtumbauPunkt(v.x, v.z)
+      v.x = x
+      v.z = z
+    }
+    for (const k of Object.keys(v)) {
+      const x = v[k]
+      if (typeof x === "string") {
+        if (x.indexOf("punkt:") === 0) v[k] = ort(x)
+      } else if (x && typeof x === "object") geh(x, tiefe + 1)
+    }
+  }
+  for (const k of Object.keys(s)) if (s[k] && typeof s[k] === "object") geh(s[k], 0)
+  s.lage = STADT_LAGE
+  return true
 }
 
 /** Gebäude einer Organisation (geraetehaus, dienststelle, werkstatt, bauhof). */
@@ -2916,6 +3026,7 @@ function naechstesEreignis(R, s, bis, vorher) {
 function fortschreiben(stand, bis, umwelt, R) {
   const s = kopie(stand)
   bauFelder(s)
+  stadtumbau(R, s)
   freischaltregel(R, s)
   rueckkehrerEinziehen(R, s, s.bis)
   einwohnerStart(R, s, s.bis)
@@ -3848,6 +3959,7 @@ function pruefeRolle(R, s, roh) {
 function kaufe(stand, auftrag, jetzt, R) {
   const s = kopie(stand)
   bauFelder(s)
+  stadtumbau(R, s)
   levelFreischalten(R, s, jetzt)
   const art = auftrag.art
   const id = auftrag.id
@@ -4317,5 +4429,5 @@ module.exports = {
   muellautoPunkt,
   pegelReicht,
   // für Tests
-  _intern: { merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
+  _intern: { stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
 }

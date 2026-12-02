@@ -30,14 +30,14 @@ function mitteDerRoute(route) {
   return route[Math.floor(route.length / 2)]
 }
 
-test("Zu Fuß über den Gehweg: abgekürzt wird nur am Anfang und am Ende, höchstens abkuerzung_max", () => {
+test("Zu Fuß über den Gehweg: abgekürzt wird nur am Anfang und am Ende, höchstens abkuerzung_max_m", () => {
   const fw = R.ORTE.feuerwehrhaus
   for (const b of R.BAUPLAETZE) {
     const route = S._intern.fussroute(R, b, fw)
-    if (ll(b, fw) <= R.ZEITEN.abkuerzung_max) continue
-    assert.ok(ll(route[0], route[1]) <= Math.max(R.ZEITEN.abkuerzung_max, ll(b, S._intern.strassenroute(R, b, fw)[1])) + 0.01, b.id)
+    if (ll(b, fw) <= (R.ZEITEN.abkuerzung_max_m / R.METER_JE_EINHEIT)) continue
+    assert.ok(ll(route[0], route[1]) <= Math.max((R.ZEITEN.abkuerzung_max_m / R.METER_JE_EINHEIT), ll(b, S._intern.strassenroute(R, b, fw)[1])) + 0.01, b.id)
     const n = route.length
-    assert.ok(ll(route[n - 2], route[n - 1]) <= Math.max(R.ZEITEN.abkuerzung_max, ll(fw, S._intern.strassenroute(R, b, fw).slice(-2)[0])) + 0.01, b.id)
+    assert.ok(ll(route[n - 2], route[n - 1]) <= Math.max((R.ZEITEN.abkuerzung_max_m / R.METER_JE_EINHEIT), ll(fw, S._intern.strassenroute(R, b, fw).slice(-2)[0])) + 0.01, b.id)
     // Nie länger als über die Straße
     const l = (r) => r.reduce((x, p, i) => (i ? x + ll(p, r[i - 1]) : 0), 0)
     assert.ok(l(route) <= l(S._intern.strassenroute(R, b, fw)) + 0.01, b.id)

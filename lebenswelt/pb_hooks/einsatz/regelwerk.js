@@ -2655,7 +2655,8 @@ const GEWAESSER = [{ id: "elbe", name: "der Elbe", punkte: [[-200, -50], [200, -
 
 /** Zeiten der Simulation, die nicht an Orten hängen (spielwert). */
 const ZEITEN = {
-  abkuerzung_max: 30, // spielwert: zu Fuß und mit dem Rad am Anfang und Ende über Hof oder Platz (Einheiten, etwa 90 m)
+  abkuerzung_max: 30, // veraltet: dasselbe in Karteneinheiten des Dorfs (3 m), nur für Simulationen vor 0.48.0
+  abkuerzung_max_m: 90, // spielwert: zu Fuß und mit dem Rad am Anfang und Ende über Hof oder Platz, in Metern (bis 0.47 in Karteneinheiten: in Elbe Springs waren das 300 m)
   heimweg_tempo: 0.7, // spielwert: nach dem Einsatz ohne Eile zurück nach Hause (Anteil am Tempo zum Alarm)
   ausruecken_s: 45, // vom Erreichen der Mindeststärke bis zur Abfahrt
   warten_auf_staerke_max_s: 180, // danach rückt aus, wer da ist, sofern Mindeststärke erreicht

@@ -56,6 +56,13 @@ function mitKarte(R, k) {
       : R.GEBIETE
   // Elbe Springs: 10 m je Kachel, keine Gebiete im Nebel, flach (die Stadt kennt ihre Grenzen selbst)
   const elbe = k.welt === "elbe"
+  // Flächen, über die man nicht abkürzen kann (Wasser, Gebäude, Baustellen; Stadtumbau 0.48.0): Rechtecke x0 z0 x1 z1
+  const sperrflaechen = Array.isArray(k.sperrflaechen)
+    ? k.sperrflaechen
+        .filter((f) => f && zahl(f.x0) && zahl(f.z0) && zahl(f.x1) && zahl(f.z1) && f.x1 > f.x0 && f.z1 > f.z0)
+        .slice(0, 600)
+        .map((f) => ({ x0: f.x0, z0: f.z0, x1: f.x1, z1: f.z1 }))
+    : R.SPERRFLAECHEN || []
   return Object.assign({}, R, {
     METER_JE_EINHEIT: elbe && zahl(k.meter_je_einheit) && k.meter_je_einheit > 0 ? k.meter_je_einheit : R.METER_JE_EINHEIT,
     GEBIETE: elbe ? null : gebiete,
@@ -69,6 +76,9 @@ function mitKarte(R, k) {
     GEWAESSER: gewaesser,
     ZUFALLSORTE: zufallsorte,
     GELAENDE: elbe ? null : gelaende,
+    SPERRFLAECHEN: sperrflaechen,
+    // Lage der Stadt: 2 seit dem Stadtumbau (Wohnviertel unten links, Wache oben links); ältere Karten haben keine
+    KARTE_LAGE: elbe && Number.isInteger(k.lage) ? k.lage : elbe ? 1 : 0,
     KARTE: elbe ? "elbe" : "privat",
   })
 }
