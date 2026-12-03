@@ -95,7 +95,39 @@ function gesundheitAus(heute, heuteTag, tage) {
     if (Object.keys(t).length) aus[heuteTag] = Object.assign({}, aus[heuteTag] || {}, t)
   }
   const stand = heute && typeof heute.synchronisiert === "string" && !isNaN(Date.parse(heute.synchronisiert)) ? heute.synchronisiert : ""
-  return { quelle: "garmin", stand: stand, tage: aus }
+  const ergebnis = { quelle: "garmin", stand: stand, tage: aus }
+  // Erholung nach der Uhr: verbleibende Erholungszeit, Trainingsbereitschaft, Laktatschwelle (für Laufempfehlungen)
+  if (heute) {
+    const e = {}
+    const zahl = (x) => (typeof x === "number" && isFinite(x) && x >= 0 ? x : undefined)
+    if (zahl(heute.erholung_h) !== undefined) e.stunden = Math.round(heute.erholung_h * 10) / 10
+    if (zahl(heute.trainingsbereitschaft) !== undefined) e.bereitschaft = Math.round(heute.trainingsbereitschaft)
+    if (zahl(heute.laktat_puls) > 0) e.laktat_puls = Math.round(heute.laktat_puls)
+    if (typeof heute.hrv_status === "string" && heute.hrv_status && heute.hrv_status !== "unknown") e.hrv_status = heute.hrv_status
+    if (Object.keys(e).length) ergebnis.erholung = e
+  }
+  return ergebnis
+}
+
+/** Läufe aus den gespeicherten Garmin-Aktivitäten (typ aktivitaet), neueste zuerst. tagVon: ms → "JJJJ-MM-TT" in Ortszeit. */
+function laeufeAus(aktivitaeten, tagVon) {
+  const aus = []
+  for (const a of aktivitaeten || []) {
+    if (!a || !/running/i.test(String(a.art || ""))) continue
+    const ms = Date.parse(a.start || "")
+    const distanz = Math.round(Number(a.distanz_m) || 0)
+    const dauer = Math.round(Number(a.dauer_s) || 0)
+    if (isNaN(ms) || distanz < 500 || dauer < 120) continue
+    const l = { datum: tagVon(ms), start: new Date(ms).toISOString(), distanz_m: distanz, dauer_s: dauer }
+    if (Number(a.puls_schnitt) > 0) l.puls = Math.round(Number(a.puls_schnitt))
+    if (Number(a.puls_max) > 0) l.puls_max = Math.round(Number(a.puls_max))
+    if (Number(a.aerob) > 0) l.aerob = Math.round(Number(a.aerob) * 10) / 10
+    if (typeof a.effekt === "string" && a.effekt) l.effekt = a.effekt
+    if (Number(a.trittfrequenz) > 0) l.schrittfrequenz = Math.round(Number(a.trittfrequenz))
+    if (Number(a.kontaktzeit_ms) > 0) l.kontaktzeit_ms = Math.round(Number(a.kontaktzeit_ms))
+    aus.push(l)
+  }
+  return aus.sort((x, y) => (x.start < y.start ? 1 : -1))
 }
 
 // ---------- ab hier mit PocketBase ----------
@@ -203,6 +235,10 @@ function gesundheit(app, ich) {
     const tage = {}
     for (const r of app.findRecordsByFilter("dokumente", "besitzer = {:b} && typ = 'garmin_tag' && geloescht = false", "-schluessel", 8, 0, { b: ich.id })) tage[r.getString("schluessel")] = lies(r)
     ergebnis = gesundheitAus(x.garminHeute(), S._intern.tagVon(Date.now()), tage)
+    // Läufe der letzten Wochen für „Jetzt laufen“ in TrainMe
+    const akt = app.findRecordsByFilter("dokumente", "besitzer = {:b} && typ = 'aktivitaet' && geloescht = false", "-created", 120, 0, { b: ich.id }).map(lies)
+    const ab = S._intern.tagVon(Date.now() - 120 * 24 * 3600 * 1000)
+    ergebnis.laeufe = laeufeAus(akt, S._intern.tagVon).filter((l) => l.datum >= ab).slice(0, 60)
   }
   let gewicht = null
   const liste = app.findRecordsByFilter("dokumente", "besitzer = {:b} && typ = 'gewicht' && geloescht = false", "-schluessel", 1, 0, { b: ich.id })
@@ -211,4 +247,4 @@ function gesundheit(app, ich) {
   return Object.assign(ergebnis, { gewicht: gewicht })
 }
 
-module.exports = { TAG_MUSTER, KRAFTBUCH_TYPEN, stammGueltig, tagGueltig, tagZusammen, stammEntscheiden, gesundheitAus, laden, speichern, kraftbuch, gesundheit }
+module.exports = { TAG_MUSTER, KRAFTBUCH_TYPEN, stammGueltig, tagGueltig, tagZusammen, stammEntscheiden, gesundheitAus, laeufeAus, laden, speichern, kraftbuch, gesundheit }

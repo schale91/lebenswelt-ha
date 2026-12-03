@@ -38,6 +38,8 @@ const FELDER = {
   hrv_woche: "hrv_weekly_average",
   hrv_basis: "hrv_baseline",
   trainingsbereitschaft: "training_readiness",
+  erholung_h: "recovery_time",
+  laktat_puls: "lactate_threshold_heart_rate",
   vo2max: "vo2_max",
   fitnessalter: "fitness_age",
   naechstes_training: "next_scheduled_workout",

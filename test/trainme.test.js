@@ -88,3 +88,27 @@ test("TrainMe darf ins App-Protokoll schreiben, aber nicht lesen, und die eigene
   assert.equal(G.pfadErlaubt("trainme", "/api/lebenswelt/garmin/abgleich", "GET"), false)
   assert.equal(G.pfadErlaubt("trainme", "/api/lebenswelt/app-protokollx", "POST"), false)
 })
+
+test("Gesundheit: Erholung der Uhr (Erholungszeit, Bereitschaft, Laktatschwelle) kommt mit", () => {
+  const g = T.gesundheitAus({ erholung_h: 42.2333, trainingsbereitschaft: 27, laktat_puls: 166, hrv_status: "Unbalanced" }, "2026-12-03", {})
+  assert.deepEqual(g.erholung, { stunden: 42.2, bereitschaft: 27, laktat_puls: 166, hrv_status: "Unbalanced" })
+  assert.equal(T.gesundheitAus({ schritte: 10 }, "2026-12-03", {}).erholung, undefined)
+  assert.deepEqual(T.gesundheitAus({ erholung_h: 0 }, "2026-12-03", {}).erholung, { stunden: 0 })
+})
+
+test("Läufe: nur Laufen, neueste zuerst, mit Puls, Schrittfrequenz und Kontaktzeit", () => {
+  const tagVon = (ms) => new Date(ms).toISOString().slice(0, 10)
+  const l = T.laeufeAus(
+    [
+      { art: "running", start: "2026-11-20T10:00:00+00:00", distanz_m: 4000, dauer_s: 1500, puls_schnitt: 150 },
+      { art: "strength_training", start: "2026-12-01T10:00:00+00:00", distanz_m: 0, dauer_s: 3000 },
+      { art: "treadmill_running", start: "2026-12-03T11:07:33+00:00", distanz_m: 5017.56, dauer_s: 1663.5, puls_schnitt: 161, puls_max: 181, aerob: 4, effekt: "LACTATE_THRESHOLD", trittfrequenz: 160.6, kontaktzeit_ms: 277 },
+      { art: "running", start: "kaputt", distanz_m: 5000, dauer_s: 1500 },
+      { art: "running", start: "2026-11-01T10:00:00+00:00", distanz_m: 100, dauer_s: 60 },
+    ],
+    tagVon,
+  )
+  assert.equal(l.length, 2)
+  assert.deepEqual(l[0], { datum: "2026-12-03", start: "2026-12-03T11:07:33.000Z", distanz_m: 5018, dauer_s: 1664, puls: 161, puls_max: 181, aerob: 4, effekt: "LACTATE_THRESHOLD", schrittfrequenz: 161, kontaktzeit_ms: 277 })
+  assert.equal(l[1].datum, "2026-11-20")
+})

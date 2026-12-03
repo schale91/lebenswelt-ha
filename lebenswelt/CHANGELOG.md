@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.49.0
+
+- TrainMe „Jetzt laufen“ (Wunsch von Alex, 03.12.2026): `GET /api/lebenswelt/trainme/gesundheit` liefert für die Hauptperson zusätzlich `laeufe` (Garmin-Läufe der letzten 120 Tage aus den Dokumenten `aktivitaet`, neueste zuerst: Datum, Strecke, Zeit, Puls, Trainingseffekt, Schrittfrequenz, Bodenkontaktzeit) und `erholung` (Erholungszeit in Stunden, Trainingsbereitschaft, Laktatschwellen-Puls, HRV-Status der Uhr). Neue Garmin-Felder `erholung_h` (`recovery_time`) und `laktat_puls` (`lactate_threshold_heart_rate`); Aktivitäten speichern jetzt auch `kontaktzeit_ms` und `schrittlaenge_cm`.
+
 ## 0.48.0
 
 - Einsatzspiel: Stadtumbau Elbe Springs (Wunsch von Alex, 02.12.2026): Die Fahrzeuge der Einsatzkräfte haben jetzt einen messbaren Einfluss auf die Zeit. Gilt genauso in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route. Konzept: `docs/einsatzspiel/STADTUMBAU.md`.
