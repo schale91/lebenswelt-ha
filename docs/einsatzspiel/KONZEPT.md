@@ -8,6 +8,8 @@ Die Daten (Einsatzarten, Geräte, Fahrzeuge, Lehrgänge, Regeln) stehen im Regel
 
 Die Erweiterung um Rettungsdienst, Hilfsorganisation, Wasserrettung, THW, Werkstatt mit Abschleppdienst, Bauhof, Dorfbewohner mit mehreren Mitgliedschaften und den Sportplatz steht in [DORFDIENSTE.md](DORFDIENSTE.md). Die neuen Dienste kommen seit dem 17.11.2026 nicht mehr nach dem Level, sondern in einer festen Freischaltreihe: Ihr Gebäude ist ein Meilenstein, den man bauen muss, um weiterzukommen ([FREISCHALTREIHE.md](FREISCHALTREIHE.md)). Gemeinsame Einsätze erscheinen erst danach.
 
+Was passiert, wenn mehrere Einsätze gleichzeitig laufen (Bereitschaft am Gerätehaus, Zweitalarm, Nachalarmierung, Ziel der zweiten Einheit), steht in [GLEICHZEITIG.md](GLEICHZEITIG.md).
+
 ## Grundsätze
 
 1. **Alles passiert auf der Hauptkarte.** Es gibt keine eigene Spielansicht. Fahrzeuge fahren über die echten Straßen, Einsatzkräfte wohnen in Häusern im Dorf, und an der Einsatzstelle sieht man, was dort getan wird.

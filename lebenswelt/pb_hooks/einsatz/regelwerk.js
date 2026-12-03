@@ -2700,6 +2700,34 @@ const GERAETEWART = {
 }
 
 /**
+ * Gleichzeitige Einsätze (02.12.2026, Wunsch von Alex, Konzept docs/einsatzspiel/GLEICHZEITIG.md). Fehlt der Eintrag,
+ * rechnet die Simulation wie bis 0.46.11 (Test Bit für Bit).
+ * - Bereitschaft: Wer zum Alarm ans Gerätehaus kommt und nicht mitfährt, bleibt umgezogen in Bereitschaft, bis die
+ *   Fahrzeuge zurück sind (mindestens bereitschaft_min, höchstens bereitschaft_max_min). Kommt in der Zeit ein zweiter
+ *   Alarm, sitzt er nach bereitschaft_s auf (früher war er zehn Minuten gebunden und fehlte dem zweiten Einsatz).
+ * - Duplizität: Wird ein Einsatz gemeldet, während eigene Kräfte schon in einem anderen Einsatz sind, gilt als Ziel die
+ *   Eintreffzeit der zweiten Einheit: ziel_eintreffen × (1 + ziel_zuschlag). Vorbild sind Bedarfspläne nach AGBF
+ *   (erste Einheit 10 Minuten, zweite 15 Minuten, also +50 %). Für jeden weiteren gleichzeitigen Einsatz gleich.
+ * - Wartet ein gleichzeitiger Einsatz, weil alle Kräfte gebunden sind, zählt diese Wartezeit nur zu warten_anteil
+ *   gegen das Ziel (die Leitstelle alarmiert nach, sobald jemand frei ist).
+ * - Gerätewart: Bleibt am Gerätehaus, wenn andere höchstens gw_nachrang_s später fertig sind und genug andere da sind,
+ *   damit er beim nächsten Alarm umpacken kann. Mit übrigem Gerät belädt er bis zu reserve_fahrzeuge weitere Fahrzeuge
+ *   mit der Pflicht einer Einsatzart, damit sie gleichzeitig ausrücken können.
+ * - Sparsam disponieren: Was bis sparsam_anteil der Zielzeit fertig ist, gilt der Leitstelle als gleich schnell. Dann
+ *   zählt zuerst volle Ausstattung ohne Regelverstoß, dann möglichst wenige Fahrzeuge (sie bleiben für den nächsten Alarm).
+ */
+const GLEICHZEITIG = {
+  bereitschaft_s: 20, // spielwert: in Bereitschaft umgezogen, nur noch zum Fahrzeug
+  bereitschaft_min: 10, // spielwert: so lange mindestens (wie früher die Bindung nach vergeblichem Ausrücken)
+  bereitschaft_max_min: 30, // spielwert
+  ziel_zuschlag: 0.5, // AGBF: zweite Einheit nach 15 statt 10 Minuten
+  warten_anteil: 0.5, // spielwert
+  sparsam_anteil: 0.8, // spielwert: was bis 80 % der Zielzeit fertig ist, gilt der Leitstelle als gleich schnell
+  gw_nachrang_s: 60, // spielwert
+  reserve_fahrzeuge: 3, // spielwert
+}
+
+/**
  * Nachbarhilfe (Spielwerte): Ist für einen ernsten Feuerwehreinsatz so lange niemand frei (nach_min, mindestens die
  * Frist der Einsatzart), alarmiert die Leitstelle die Nachbarfeuerwehr. Sie kommt vom Ortseingang, höchstens max_sterne.
  * Harmlose Einsätze (Katze im Baum) warten weiter auf die eigenen Leute.
@@ -2900,6 +2928,7 @@ module.exports = {
   KRANKENHAUS,
   GEBIETE,
   NACHBARHILFE,
+  GLEICHZEITIG,
   DWD_WARNUNGEN,
   UNWETTER_BEREITSCHAFT,
   PEGEL,
