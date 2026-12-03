@@ -526,18 +526,34 @@ const HAUS_AUSBAU = {
  * stammen aus der Zeit, als das Wohnviertel neben der Wache lag. Der Zuschlag gleicht den längeren Weg aus, und zwar mit
  * dem Verkehrsmittel, das man an dieser Stelle der Freischaltreihe haben kann: am Anfang zu Fuß (etwa 11 statt 3 Minuten),
  * in der Mitte mit dem Fahrrad (5 statt 2), später mit dem Auto (gut 3 statt 2). Wer langsamer kommt, verliert Sterne;
- * wer schneller kommt, gewinnt Zeit. Gilt nur für die Feuerwehr, deren Kräfte von zu Hause kommen (heimweg).
+ * wer schneller kommt, gewinnt Zeit. Feuerwehr: Die Kräfte kommen von zu Hause (heimweg).
+ * Polizei (Entscheidung von Alex, 03.12.2026): Die Dienststelle sitzt mit an der Wache oben links, die Streife fährt durch
+ * die Sperrungen außen herum in den Osten und zum Wohnviertel. Ihr Zuschlag ist kleiner und folgt dem, was die Polizei an
+ * dieser Stelle der Reihe hat: bis Fortschritt 3 die Fußstreife (Umweg zur Hauptstraße Ost gut 4, zum Festplatz 4,5
+ * Minuten), dann die Fahrradstreife (ab Stufe 1 im Shop, Umweg höchstens 1,8), später den Streifenwagen (höchstens 0,5).
+ * In 970 gerechneten Fällen (fünf Ausbaustände, alle Polizeieinsätze an ihren Orten, tags und nachts) kostet der Umweg so
+ * mit dem vorgesehenen Fahrzeug keinen Stern und bringt keinen dazu. Rechnung in docs/einsatzspiel/STADTUMBAU.md,
+ * Abschnitt 5.
  * bis: Fortschritt der Einsatzart in der Freischaltreihe (einschließlich), min: Minuten auf ziel_eintreffen_min und
- * ziel_ende_min. Einsatzarten außerhalb der Reihe (Folgeeinsätze) bekommen den letzten Zuschlag.
+ * ziel_ende_min. Einsatzarten außerhalb der Reihe (Folgeeinsätze) bekommen den letzten Zuschlag; mit
+ * folge_wie_ausloeser den der frühesten Einsatzart, die sie auslöst (Folge oder ausloesen), sonst den letzten.
  */
 const ANFAHRT_ELBE = {
   lage: 2,
-  orgs: ["feuerwehr"],
+  orgs: ["feuerwehr", "polizei"],
   zuschlag: [
     { bis: 5, min: 10, mittel: "zu_fuss" },
     { bis: 15, min: 3.5, mittel: "fahrrad" },
     { bis: 30, min: 1.5, mittel: "auto" },
   ],
+  polizei: {
+    folge_wie_ausloeser: true,
+    zuschlag: [
+      { bis: 3, min: 4, mittel: "fusstreife" },
+      { bis: 15, min: 1.5, mittel: "fahrradstreife" },
+      { bis: 30, min: 0.5, mittel: "fustw" },
+    ],
+  },
 }
 
 /**

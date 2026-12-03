@@ -12,6 +12,14 @@ Entscheidungen von Alex nach Abwägung (die kleinere Lösung mit Brückensanieru
 2. Die Sperrungen gelten für alle, auch für Feuerwehr und Polizei mit Blaulicht und für den Stadtverkehr.
 3. Sie gelten sofort für alle, auch am Spielanfang zu Fuß und in der Fitness-Welt (Papa).
 
+Entscheidungen von Alex am 03.12.2026, nach dem ersten Stand:
+
+4. Polizei: anpassen. Sie sitzt mit an der Wache oben links und kommt durch die Sperrungen langsamer in den Osten und zum
+   Wohnviertel. Sie bekommt einen eigenen, kleineren Zuschlag (Abschnitt 5), so dass der Umweg keine Sterne kostet, sie
+   aber nicht leichter wird als vor dem Umbau. Andere Organisationen und das Dorf bleiben unverändert.
+5. Zuschlag nach Einsatzart (nicht nach den Fahrzeugen des Spielers): bleibt so.
+6. Die Dauerbaustellen bleiben für immer. Es gibt nichts, das sie beendet (kein Ereignis, kein Kauf, kein Ablaufdatum).
+
 Umgesetzt in Add-on 0.48.0 und der App (Zweig `claude/stadt-umbau-anfahrt`). Vorgeschichte und Rechnung vorher:
 Analyse vom 02.12.2026 (Abkürzungsfehler, Lage der Viertel, warum das Auto nichts brachte).
 
@@ -100,8 +108,16 @@ Wohnviertel 2 (ab Fortschritt 15, östlich am Ortsrand) liegt nur gut 400 m von 
 sind deutlich schneller. Das ist gewollt: Wer später baut, wohnt näher an der Wache.
 
 Feuerwehr-, Polizei- und Rettungsfahrzeuge fahren ab Wache dieselben Straßen; Blaulicht hilft nicht durch die Sperrung.
-Die Polizei hat ihre Dienststelle ebenfalls an der Wache und braucht in den Osten nun etwas länger (zum Beispiel
-Hauptstraße Ost 7,0 statt 2,2 Minuten bis zum Eintreffen).
+Die Polizei hat ihre Dienststelle ebenfalls an der Wache und braucht in den Osten und zum Wohnviertel nun länger. Wie viel,
+hängt an ihrem Fahrzeug (Alarm bis Eintreffen, gleiche Rechnung vor und nach dem Umbau, Abschnitt 5):
+
+| Fahrzeug der Streife | Hauptstraße Ost | Festplatz | Schule | Nachbarhaus (Wohnviertel) | größter Umweg |
+| --- | --- | --- | --- | --- | --- |
+| zu Fuß (zwei Beamte) | 2,6 → 6,7 | 2,7 → 7,2 | 3,1 → 9,3 | 3,4 → 11,5 | +8,0 (nachts allein +9,3) |
+| Fahrradstreife | 2,3 → 2,7 | 2,3 → 2,8 | 2,0 → 3,3 | 2,0 → 3,8 | +1,8 |
+| Streifenwagen | 1,5 → 1,6 | 1,5 → 1,6 | 1,4 → 1,8 | 1,4 → 1,9 | +0,5 |
+
+Nach Westen (Hauptstraße West, Deich) ist die Polizei jetzt etwas schneller, weil die Dienststelle links der Aue liegt.
 
 ## 4. Abkürzungsfehler
 
@@ -123,18 +139,63 @@ erst nach Ablauf der verlängerten Zeit:
 | 15 | Fahrrad | +3,5 min | 14 | Türöffnung 8 → 11,5, Brandmeldeanlage 8 → 11,5 |
 | 30 und später | Auto | +1,5 min | 26 | Wohnungsbrand 8 → 9,5 |
 
-Polizei, Rettungsdienst und die anderen Organisationen behalten ihre Zielzeiten: Sie sind im Dienst an ihrem Gebäude
-und haben keinen Weg von zu Hause. Die Sternregel selbst (`STERNE`) bleibt, ebenso die Grenze 4,9 für den 5-Sterne-Tag.
-Das Dorf (ohne Karte von Elbe Springs) rechnet unverändert.
+### Polizei (Entscheidung von Alex, 03.12.2026)
+
+Die Polizei hat keinen Weg von zu Hause, aber die Streife fährt von der Wache oben links durch dieselben Sperrungen außen
+herum (Tabelle in Abschnitt 3). Ihr Zuschlag (`ANFAHRT_ELBE.polizei`) folgt wie bei der Feuerwehr der Stelle in der
+Freischaltreihe, gemessen am Fahrzeug, das die Polizei dort hat: Am Anfang geht sie zu Fuß, die Fahrradstreife gibt es
+ab Stufe 1 und günstig, den Streifenwagen ab Stufe 4 für mehr als das Zehnfache.
+
+| Einsatzart kommt dazu bis Fortschritt | gedacht für | Zuschlag | Einsatzarten |
+| --- | --- | --- | --- |
+| 3 | Fußstreife | +4 min | Ruhestörung, Falschparker, Hilflose Person |
+| 15 | Fahrradstreife | +1,5 min | Verkehrsunfall, Wildunfall, Ladendiebstahl, Trunkenheitsfahrt, Einbruch, Schlägerei |
+| 30 und später | Streifenwagen | +0,5 min | Vermisstes Kind |
+
+Folgeeinsätze der Polizei bekommen den Zuschlag ihres frühesten Auslösers (`folge_wie_ausloeser`): Verkehr regeln nach
+der Ölspur +4, Türöffnung begleiten +1,5, Räumung nach dem Gefahrgut +0,5; ohne Auslöser in der Reihe (Baustellen) +0,5.
+Bei der Feuerwehr bleibt es beim letzten Zuschlag für Folgeeinsätze.
+
+Gerechnet mit der Karte vor dem Umbau (aus dem Stadtplan der App vor dem Zweig) und nach dem Umbau, beides mit dem
+Add-on 0.48.0, also mit derselben Abkürzungsregel: alle Polizeieinsätze an allen ihren Orten, tagsüber und nachts, in
+fünf Lagen (Anfang mit einer Beamtin zu Fuß, zwei zu Fuß, zwei mit Fahrradstreife, zwei mit Streifenwagen, voll ausgebaut
+mit acht Beamten und vier Streifenwagen), 970 Fälle:
+
+| | ohne Zuschlag | mit Zuschlag |
+| --- | --- | --- |
+| weniger Sterne als vorher, mit dem vorgesehenen Fahrzeug | 1 (Ruhestörung nachts allein zu Fuß, 3 → 2) | 0 |
+| mehr Sterne als vorher | 0 | 0 |
+| weniger Sterne, aber langsamer als vorgesehen (zu Fuß bei Folgeeinsätzen späterer Stufen) | 14 | 7 |
+
+Ein Zuschlag von 4 Minuten auch für Verkehrs- und Wildunfall (bis Fortschritt 5) hätte zwei Fälle leichter gemacht als
+vorher (Wildunfall mit einer Beamtin, 3,5 → 4 Sterne); deshalb endet die Fußstreife bei Fortschritt 3. Mit
+Fahrradstreife und Streifenwagen ändert sich an den Sternen nichts, der Zuschlag gleicht nur den Weg aus. Alex' Beispiel
+Verkehrsunfall Hauptstraße Ost: zu Fuß 2,6 → 6,7 Minuten, 5 Sterne vorher und nachher.
+
+Rettungsdienst und die anderen Organisationen behalten ihre Zielzeiten: Sie sind im Dienst an ihrem Gebäude und haben
+keinen Umweg durch die Sperrungen. Die Sternregel selbst (`STERNE`) bleibt, ebenso die Grenze 4,9 für den
+5-Sterne-Tag. Das Dorf (ohne Karte von Elbe Springs) rechnet unverändert.
+
+### Zusammen mit gleichzeitigen Einsätzen (0.47.0)
+
+Für einen gleichzeitigen Einsatz gilt das Ziel der zweiten Einheit (`GLEICHZEITIG.ziel_zuschlag`, +50 % der Eintreffzeit);
+gerechnet wird es auf die Eintreffzeit mit Anfahrtszuschlag, in Add-on und App gleich. Voll ausgebaut mit Autos
+(Simulation unten) kommen sechs Feuerwehreinsätze im Abstand von 0, 1, 2 und 5 Minuten, fünf davon gleichzeitig, mit
+den Folgeeinsätzen der Polizei neun Einsätze: alle 5 Sterne, Tagesschnitt 5,0, alle 24 Anfahrten mit dem Auto.
 
 Simulation mit der echten Karte (`test/stadtumbau.test.js`, tagsüber und abends):
 
 - Spielanfang zu Fuß mit drei Kräften: Katze im Baum an der Wache und am Markt 5 Sterne (vorher tagsüber 4), Ölspur 5
-  Sterne.
+  Sterne, tagsüber und abends. Die Kräfte sind nach 10,6 Minuten an der Wache, Eintreffen 15,2 bis 15,8 Minuten bei
+  einem Ziel von 14 (Katze, Einsatzende im Rahmen) und 14,7 bis 15,1 bei 20 (Ölspur).
 - Mitte mit Fahrrädern (acht Häuser, Gerätehaus Stufe 2): 5 Sterne; dieselbe Lage zu Fuß mindestens drei Einsätze
   schlechter. Das Fahrrad lohnt sich also messbar.
 - Voll ausgebaut mit Autos (14 Häuser mit Einliegerwohnung, 28 Kräfte, 8 Polizisten): sechs gleichzeitige Einsätze,
-  Tagesschnitt mindestens 4,9, die meisten Kräfte kommen mit dem Auto.
+  Tagesschnitt 5,0 (Test: mindestens 4,9), die meisten Kräfte kommen mit dem Auto.
+- Polizei (`test/stadtumbau.test.js`, „Polizei: Die Streife fährt außen herum“): Ruhestörung nachts im Wohnviertel mit
+  einer Beamtin zu Fuß, gut 13 Minuten unterwegs, 3 Sterne wie vorher (Abzug nur für die Eigensicherung); zu zweit zu Fuß
+  und mit der Fahrradstreife jeder frühe Polizeieinsatz an jedem seiner Orte 5 Sterne. Ohne den Zuschlag schlägt der
+  Test fehl.
 
 ## 6. Umzug gespeicherter Stände
 
@@ -151,8 +212,9 @@ den Vierteln verschoben haben.
 
 ## 7. Tests
 
-- Add-on: `test/stadtumbau.test.js` (Karte, Weg über den Ring, Abkürzung, Reihenfolge der Verkehrsmittel, Zuschläge,
-  Sterne am Anfang, in der Mitte und voll ausgebaut, Umzug), dazu alle bisherigen Tests.
+- Add-on: `test/stadtumbau.test.js` (Karte, Weg über den Ring, Abkürzung, Reihenfolge der Verkehrsmittel, Zuschläge
+  für Feuerwehr und Polizei, Sterne am Anfang, in der Mitte und voll ausgebaut, Polizei zu Fuß und mit Fahrradstreife,
+  Umzug), dazu alle bisherigen Tests.
 - App: `karte_daten.test.ts` (Karte als Testdaten, Wegzeiten im Steckbrief wie im Add-on), `dauerbaustelle.test.ts`
   (Absperrung, Zeichen, nichts im Rasen), angepasste Tests für Raster, Vorfahrt, Viertelschilder und Wachausbau.
 - Ende zu Ende: `e2e/stadtumbau.e2e.ts` (Alex) und derselbe Ablauf in `e2e/fitness.e2e.ts` (Papa): Stand zieht in die
@@ -166,4 +228,10 @@ den Vierteln verschoben haben.
 - Laufende Einsätze im Moment des Updates fahren auf ihren gespeicherten Wegen zu Ende; erst neue Einsätze nehmen den
   Umweg.
 - Der Zuschlag hängt an der Einsatzart, nicht an den Fahrzeugen des Spielers: Wer später zu Fuß bleibt, bekommt für neue
-  Arten weniger Zeit. Das ist gewollt (Fahrzeuge sollen sich lohnen).
+  Arten weniger Zeit. Das ist gewollt (Fahrzeuge sollen sich lohnen) und von Alex am 03.12.2026 bestätigt. Bei der
+  Polizei heißt das: Wer nach Fortschritt 3 noch zu Fuß streift, verliert im Wohnviertel bei manchen Folgeeinsätzen einen
+  halben bis ganzen Stern.
+- Weil der Zuschlag für alle Orte einer Einsatzart gleich ist, wird es nach Westen (Polizei) oder an Orten nahe der Wache
+  etwas leichter als am weitesten Ort. In den gerechneten Fällen ändert das keinen Stern.
+- Die Dauerbaustellen bleiben für immer (Entscheidung 6). Wer sie später doch beenden will, müsste Karte (App,
+  `sperrung.ts`), Zuschläge und Umzug zusammen ändern.

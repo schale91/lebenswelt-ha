@@ -87,17 +87,26 @@ function mitKarte(R, k) {
 
 /**
  * Einsatzarten mit den Zielzeiten für die Lage der Stadt (ANFAHRT_ELBE, Stadtumbau 0.48.0): In Elbe Springs nach dem
- * Umbau bekommt die Feuerwehr je nach Stelle in der Freischaltreihe Minuten auf ziel_eintreffen_min (und ziel_ende_min)
- * dazu, weil der Weg von zu Hause zur Wache länger ist. Sonst das Regelwerk unverändert (dasselbe Objekt).
+ * Umbau bekommen Feuerwehr und Polizei je nach Stelle in der Freischaltreihe Minuten auf ziel_eintreffen_min (und
+ * ziel_ende_min) dazu, die Feuerwehr für den längeren Weg von zu Hause zur Wache, die Polizei für den Umweg der Streife um
+ * die Sperrungen. Sonst das Regelwerk unverändert (dasselbe Objekt).
  */
 function anfahrtZiele(R, lage) {
   const A = R.ANFAHRT_ELBE
   if (!A || lage !== A.lage) return R.EINSATZARTEN
   const fortschritt = {}
   for (const x of R.FREISCHALTREIHE || []) if (x.art) fortschritt[x.art] = x.fortschritt
-  const zuschlag = (id) => {
-    const f = fortschritt[id]
-    const stufe = f === undefined ? A.zuschlag[A.zuschlag.length - 1] : A.zuschlag.find((z) => f <= z.bis) || A.zuschlag[A.zuschlag.length - 1]
+  // Folgeeinsätze: früheste Stelle in der Reihe unter den Einsatzarten, die sie auslösen (für folge_wie_ausloeser)
+  const ausloeser = {}
+  for (const [id, a] of Object.entries(R.EINSATZARTEN)) {
+    if (fortschritt[id] === undefined) continue
+    for (const f of (a.folge || []).concat((a.ausloesen || []).map((x) => x.art))) ausloeser[f] = Math.min(ausloeser[f] === undefined ? Infinity : ausloeser[f], fortschritt[id])
+  }
+  const zuschlag = (id, org) => {
+    const T = (A[org] && A[org].zuschlag) || A.zuschlag
+    let f = fortschritt[id]
+    if (f === undefined && A[org] && A[org].folge_wie_ausloeser) f = ausloeser[id]
+    const stufe = f === undefined ? T[T.length - 1] : T.find((z) => f <= z.bis) || T[T.length - 1]
     return stufe.min
   }
   const aus = {}
@@ -106,7 +115,7 @@ function anfahrtZiele(R, lage) {
       aus[id] = a
       continue
     }
-    const plus = zuschlag(id)
+    const plus = zuschlag(id, a.org)
     const neu = Object.assign({}, a, { ziel_eintreffen_min: (a.ziel_eintreffen_min || a.ablauf_min) + plus, anfahrt_zuschlag_min: plus })
     if (a.ziel_ende_min) neu.ziel_ende_min = a.ziel_ende_min + plus
     aus[id] = neu

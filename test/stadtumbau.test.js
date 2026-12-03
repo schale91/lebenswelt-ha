@@ -191,9 +191,22 @@ test("Zielzeiten: In der neuen Lage bekommt die Feuerwehr den längeren Weg dazu
   assert.equal(plus("b_wohnung"), 1.5) // später: Auto
   assert.equal(plus("gl_hochwasser"), 1.5)
   assert.equal(E.EINSATZARTEN.tier_katze.anfahrt_zuschlag_min, 10)
-  // Polizei und Rettungsdienst sind im Dienst an ihrer Wache, ihr Ziel bleibt
-  assert.equal(E.EINSATZARTEN.p_ruhestoerung, R.EINSATZARTEN.p_ruhestoerung)
+  // Folgeeinsätze der Feuerwehr: der letzte Zuschlag
+  assert.equal(plus("fw_suche"), 1.5)
+  // Polizei (03.12.2026): kleiner, nach dem Fahrzeug, das sie an der Stelle hat (Fußstreife, Fahrradstreife, Streifenwagen)
+  assert.equal(plus("p_ruhestoerung"), 4)
+  assert.equal(plus("p_hilflos"), 4)
+  assert.equal(plus("p_vu_sachschaden"), 1.5)
+  assert.equal(plus("p_schlaegerei"), 1.5)
+  assert.equal(plus("p_vermisst"), 0.5)
+  // Folgeeinsätze der Polizei wie ihr frühester Auslöser: Ölspur (1), Türöffnung (7), Räumung (21), ohne Auslöser der letzte
+  assert.equal(plus("p_verkehrsregelung"), 4)
+  assert.equal(plus("p_tuer_begleitung"), 1.5)
+  assert.equal(plus("p_raeumung"), 0.5)
+  assert.equal(plus("p_baulaerm"), 0.5)
+  // Rettungsdienst und die anderen sind im Dienst an ihrem Gebäude und haben keinen Umweg durch die Sperrungen
   assert.equal(E.EINSATZARTEN.rd_sturz, R.EINSATZARTEN.rd_sturz)
+  for (const a of Object.values(E.EINSATZARTEN)) if (a.org !== "feuerwehr" && a.org !== "polizei") assert.equal(a.anfahrt_zuschlag_min, undefined, a.name)
   // Alte Lage (Karte ohne lage) und Dorf: das Regelwerk unverändert
   const alt = kopie(KARTE.start)
   delete alt.lage
@@ -265,6 +278,35 @@ test("Voll ausgebaut mit Autos: sechs Feuerwehreinsätze fast gleichzeitig, und 
     const tag = Object.values(s.tage).find((d) => d.anzahl === heute.length)
     assert.ok(tag, "Tagesbilanz")
     assert.ok(tag.sterne / tag.anzahl >= 4.9 && I.fuenfSterneTag(tag), "abstand " + abstand + ": Ø " + tag.sterne / tag.anzahl + " " + JSON.stringify(heute.map((e) => [e.art, e.bewertung.sterne, e.bewertung.abzuege])))
+  }
+})
+
+test("Polizei: Die Streife fährt außen herum, der Umweg kostet mit dem vorgesehenen Fahrzeug keinen Stern", () => {
+  const arten = ["p_ruhestoerung", "p_falschparker", "p_hilflos", "p_vu_sachschaden", "p_wild", "p_einbruch"]
+  const geraet = { unfallaufnahme: 1, leitkegel: 2, warnleuchte: 4, taschenlampe: 2, notfallrucksack: 1, spurensicherung: 1 }
+  const lage = (stufe, polizei, typ) => {
+    const r = elbe(stufe, { n: 3, arten, polizei, fahrzeuge: ["tsf"], geraetehaus: 2, reihe: 30, voll: true })
+    r.s.fahrzeuge = r.s.fahrzeuge.filter((f) => R.FAHRZEUGE[f.typ].org !== "polizei")
+    if (typ) r.s.fahrzeuge.push({ id: "f" + ++r.s.zaehler, typ, beladung: Object.assign({}, geraet), belegt_bis: 0 })
+    return r
+  }
+  // Spielanfang, eine Beamtin zu Fuß: Ruhestörung nachts im Wohnviertel unten links, gut 13 Minuten unterwegs (vor dem
+  // Umbau knapp 4). 3 Sterne wie vorher: Abzug nur, weil sie allein ist (Eigensicherung), nicht für den Weg.
+  const anfang = lage("start", 1, null)
+  const ruhe = einsatz(anfang.E, anfang.s, "p_ruhestoerung", "nachbarhaus", TAG + 13 * STD)
+  assert.ok(ruhe.plan.eintreffen - ruhe.meldung > 12 * MIN, String((ruhe.plan.eintreffen - ruhe.meldung) / MIN))
+  assert.equal(ruhe.bewertung.sterne, 3, JSON.stringify(ruhe.bewertung.abzuege))
+  assert.deepEqual(ruhe.bewertung.abzuege.map((a) => a.grund), ["eigensicherung_zwei"])
+  // Zu zweit zu Fuß und mit der Fahrradstreife: jeder Einsatz an jedem seiner Orte mit 5 Sternen
+  for (const [typ, min] of [["fusstreife", 6], ["fahrradstreife", 2.5]]) {
+    const { E, s } = lage("mitte", 2, typ)
+    let weit = 0
+    for (const art of arten) for (const ort of R.EINSATZARTEN[art].orte) {
+      const e = einsatz(E, s, art, ort)
+      assert.equal(e.bewertung.sterne, 5, typ + " " + art + "@" + ort + " " + JSON.stringify(e.bewertung.abzuege))
+      weit = Math.max(weit, (e.plan.eintreffen - e.meldung) / MIN)
+    }
+    assert.ok(weit > min, typ + ": längster Weg " + weit)
   }
 })
 
