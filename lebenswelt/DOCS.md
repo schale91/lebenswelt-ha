@@ -71,7 +71,7 @@ Der Trainingsplaner [TrainMe](https://github.com/schale91/TrainMe) läuft in der
 
 Beim ersten Start übernimmt TrainMe einmal Plan, Protokoll, Maxima, Verletzungen, Geräte und Bandfarben aus dem Kraftbuch. Die alten Dokumente bleiben unverändert als Archiv. XP für Training vergibt weiter die Lebenswelt.
 
-Routen: `GET`/`PUT /api/lebenswelt/trainme`, `GET /api/lebenswelt/trainme/kraftbuch`, `GET /api/lebenswelt/trainme/gesundheit`.
+Routen: `GET`/`PUT /api/lebenswelt/trainme`, `GET /api/lebenswelt/trainme/kraftbuch`, `GET /api/lebenswelt/trainme/gesundheit`. Die Gesundheitswerte enthalten für die Hauptperson auch die Garmin-Läufe der letzten 120 Tage (`laeufe`) und die Erholungswerte der Uhr (`erholung`: Erholungszeit, Trainingsbereitschaft, Laktatschwellen-Puls, HRV-Status); TrainMe rechnet daraus die Empfehlung für „Jetzt laufen“.
 
 ## Schiffsverkehr auf der Elbe
 

@@ -42,6 +42,8 @@ function garminAbgleich() {
       puls_max: a.maxHR || null,
       tempo_ms: a.averageSpeed || null,
       trittfrequenz: a.averageRunningCadenceInStepsPerMinute || null,
+      kontaktzeit_ms: a.avgGroundContactTime ? Math.round(a.avgGroundContactTime) : null,
+      schrittlaenge_cm: a.avgStrideLength ? Math.round(a.avgStrideLength) : null,
       leistung: a.avgPower || null,
       aerob: a.aerobicTrainingEffect || null,
       anaerob: a.anaerobicTrainingEffect || null,
