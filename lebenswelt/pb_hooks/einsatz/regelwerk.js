@@ -512,9 +512,48 @@ const HAUS_AUSBAU = {
   zu_fuss: { name: "zu Fuß", tempo_ms: 1.6, extra_s: 0, preis: 0 },
   fahrrad: { name: "Fahrrad", tempo_ms: 5, extra_s: 10, preis: 120 },
   ebike: { name: "E-Bike", tempo_ms: 7, extra_s: 10, preis: 450, voraussetzung: "fahrrad" },
-  auto: { name: "Auto", tempo_ms: 11, extra_s: 35, preis: 1500 },
+  auto: { name: "Auto", tempo_ms: 14, extra_s: 30, preis: 1500 },
   einliegerwohnung: { name: "Einliegerwohnung (eine weitere Einsatzkraft zieht ein)", bewohner: 1, preis: 2500, bauzeit_h: 6 },
-  // extra_s beim Auto: einsteigen und am Gerätehaus parken. Der Parkplatz im Gebäudeausbau senkt das.
+  // extra_s beim Auto: zum Auto, einsteigen, ausparken und am Gerätehaus parken. Der Parkplatz im Gebäudeausbau senkt
+  // das. Seit dem Stadtumbau (0.48.0, Wunsch von Alex: Fahrzeuge sollen messbar zählen) fährt das Auto innerorts 50 km/h
+  // (vorher 11 m/s und 35 s, damit war es langsamer als das E-Bike). Vom hintersten Haus unten links zur Wache, Alarm
+  // bis Ankunft mit Sirene: zu Fuß 11:28, Fahrrad 4:51, E-Bike 3:57, Auto 3:10 (vorher 3:04, 1:46, 1:34, 1:51).
+}
+
+/**
+ * Zuschlag auf die Zielzeiten der Feuerwehr in Elbe Springs seit dem Stadtumbau (0.48.0, Karte mit lage 2): Die Kräfte
+ * wohnen jetzt unten links und müssen außen herum über zwei Brücken zur Wache, etwa 1 km. Die Ziele der Einsatzarten
+ * stammen aus der Zeit, als das Wohnviertel neben der Wache lag. Der Zuschlag gleicht den längeren Weg aus, und zwar mit
+ * dem Verkehrsmittel, das man an dieser Stelle der Freischaltreihe haben kann: am Anfang zu Fuß (etwa 11 statt 3 Minuten),
+ * in der Mitte mit dem Fahrrad (5 statt 2), später mit dem Auto (gut 3 statt 2). Wer langsamer kommt, verliert Sterne;
+ * wer schneller kommt, gewinnt Zeit. Feuerwehr: Die Kräfte kommen von zu Hause (heimweg).
+ * Polizei (Entscheidung von Alex, 03.12.2026): Die Dienststelle sitzt mit an der Wache oben links, die Streife fährt durch
+ * die Sperrungen außen herum in den Osten und zum Wohnviertel. Ihr Zuschlag ist kleiner und folgt dem, was die Polizei an
+ * dieser Stelle der Reihe hat: bis Fortschritt 3 die Fußstreife (Umweg zur Hauptstraße Ost gut 4, zum Festplatz 4,5
+ * Minuten), dann die Fahrradstreife (ab Stufe 1 im Shop, Umweg höchstens 1,8), später den Streifenwagen (höchstens 0,5).
+ * In 970 gerechneten Fällen (fünf Ausbaustände, alle Polizeieinsätze an ihren Orten, tags und nachts) kostet der Umweg so
+ * mit dem vorgesehenen Fahrzeug keinen Stern und bringt keinen dazu. Rechnung in docs/einsatzspiel/STADTUMBAU.md,
+ * Abschnitt 5.
+ * bis: Fortschritt der Einsatzart in der Freischaltreihe (einschließlich), min: Minuten auf ziel_eintreffen_min und
+ * ziel_ende_min. Einsatzarten außerhalb der Reihe (Folgeeinsätze) bekommen den letzten Zuschlag; mit
+ * folge_wie_ausloeser den der frühesten Einsatzart, die sie auslöst (Folge oder ausloesen), sonst den letzten.
+ */
+const ANFAHRT_ELBE = {
+  lage: 2,
+  orgs: ["feuerwehr", "polizei"],
+  zuschlag: [
+    { bis: 5, min: 10, mittel: "zu_fuss" },
+    { bis: 15, min: 3.5, mittel: "fahrrad" },
+    { bis: 30, min: 1.5, mittel: "auto" },
+  ],
+  polizei: {
+    folge_wie_ausloeser: true,
+    zuschlag: [
+      { bis: 3, min: 4, mittel: "fusstreife" },
+      { bis: 15, min: 1.5, mittel: "fahrradstreife" },
+      { bis: 30, min: 0.5, mittel: "fustw" },
+    ],
+  },
 }
 
 /**
@@ -2655,7 +2694,8 @@ const GEWAESSER = [{ id: "elbe", name: "der Elbe", punkte: [[-200, -50], [200, -
 
 /** Zeiten der Simulation, die nicht an Orten hängen (spielwert). */
 const ZEITEN = {
-  abkuerzung_max: 30, // spielwert: zu Fuß und mit dem Rad am Anfang und Ende über Hof oder Platz (Einheiten, etwa 90 m)
+  abkuerzung_max: 30, // veraltet: dasselbe in Karteneinheiten des Dorfs (3 m), nur für Simulationen vor 0.48.0
+  abkuerzung_max_m: 90, // spielwert: zu Fuß und mit dem Rad am Anfang und Ende über Hof oder Platz, in Metern (bis 0.47 in Karteneinheiten: in Elbe Springs waren das 300 m)
   heimweg_tempo: 0.7, // spielwert: nach dem Einsatz ohne Eile zurück nach Hause (Anteil am Tempo zum Alarm)
   ausruecken_s: 45, // vom Erreichen der Mindeststärke bis zur Abfahrt
   warten_auf_staerke_max_s: 180, // danach rückt aus, wer da ist, sofern Mindeststärke erreicht
@@ -2956,6 +2996,7 @@ module.exports = {
   WETTER,
   ALARMIERUNG,
   HAUS_AUSBAU,
+  ANFAHRT_ELBE,
   ORGANISATIONEN,
   EXTERN,
   FREISCHALTUNG_LEVEL,

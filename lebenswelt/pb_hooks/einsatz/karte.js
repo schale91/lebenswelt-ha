@@ -56,7 +56,16 @@ function mitKarte(R, k) {
       : R.GEBIETE
   // Elbe Springs: 10 m je Kachel, keine Gebiete im Nebel, flach (die Stadt kennt ihre Grenzen selbst)
   const elbe = k.welt === "elbe"
+  // Flächen, über die man nicht abkürzen kann (Wasser, Gebäude, Baustellen; Stadtumbau 0.48.0): Rechtecke x0 z0 x1 z1
+  const sperrflaechen = Array.isArray(k.sperrflaechen)
+    ? k.sperrflaechen
+        .filter((f) => f && zahl(f.x0) && zahl(f.z0) && zahl(f.x1) && zahl(f.z1) && f.x1 > f.x0 && f.z1 > f.z0)
+        .slice(0, 600)
+        .map((f) => ({ x0: f.x0, z0: f.z0, x1: f.x1, z1: f.z1 }))
+    : R.SPERRFLAECHEN || []
+  const lage = elbe && Number.isInteger(k.lage) ? k.lage : elbe ? 1 : 0
   return Object.assign({}, R, {
+    EINSATZARTEN: anfahrtZiele(R, lage),
     METER_JE_EINHEIT: elbe && zahl(k.meter_je_einheit) && k.meter_je_einheit > 0 ? k.meter_je_einheit : R.METER_JE_EINHEIT,
     GEBIETE: elbe ? null : gebiete,
     STRASSEN: k.strassen,
@@ -69,8 +78,49 @@ function mitKarte(R, k) {
     GEWAESSER: gewaesser,
     ZUFALLSORTE: zufallsorte,
     GELAENDE: elbe ? null : gelaende,
+    SPERRFLAECHEN: sperrflaechen,
+    // Lage der Stadt: 2 seit dem Stadtumbau (Wohnviertel unten links, Wache oben links); ältere Karten haben keine
+    KARTE_LAGE: lage,
     KARTE: elbe ? "elbe" : "privat",
   })
+}
+
+/**
+ * Einsatzarten mit den Zielzeiten für die Lage der Stadt (ANFAHRT_ELBE, Stadtumbau 0.48.0): In Elbe Springs nach dem
+ * Umbau bekommen Feuerwehr und Polizei je nach Stelle in der Freischaltreihe Minuten auf ziel_eintreffen_min (und
+ * ziel_ende_min) dazu, die Feuerwehr für den längeren Weg von zu Hause zur Wache, die Polizei für den Umweg der Streife um
+ * die Sperrungen. Sonst das Regelwerk unverändert (dasselbe Objekt).
+ */
+function anfahrtZiele(R, lage) {
+  const A = R.ANFAHRT_ELBE
+  if (!A || lage !== A.lage) return R.EINSATZARTEN
+  const fortschritt = {}
+  for (const x of R.FREISCHALTREIHE || []) if (x.art) fortschritt[x.art] = x.fortschritt
+  // Folgeeinsätze: früheste Stelle in der Reihe unter den Einsatzarten, die sie auslösen (für folge_wie_ausloeser)
+  const ausloeser = {}
+  for (const [id, a] of Object.entries(R.EINSATZARTEN)) {
+    if (fortschritt[id] === undefined) continue
+    for (const f of (a.folge || []).concat((a.ausloesen || []).map((x) => x.art))) ausloeser[f] = Math.min(ausloeser[f] === undefined ? Infinity : ausloeser[f], fortschritt[id])
+  }
+  const zuschlag = (id, org) => {
+    const T = (A[org] && A[org].zuschlag) || A.zuschlag
+    let f = fortschritt[id]
+    if (f === undefined && A[org] && A[org].folge_wie_ausloeser) f = ausloeser[id]
+    const stufe = f === undefined ? T[T.length - 1] : T.find((z) => f <= z.bis) || T[T.length - 1]
+    return stufe.min
+  }
+  const aus = {}
+  for (const [id, a] of Object.entries(R.EINSATZARTEN)) {
+    if (A.orgs.indexOf(a.org) < 0 || !(a.ziel_eintreffen_min || a.ziel_ende_min || a.ablauf_min)) {
+      aus[id] = a
+      continue
+    }
+    const plus = zuschlag(id, a.org)
+    const neu = Object.assign({}, a, { ziel_eintreffen_min: (a.ziel_eintreffen_min || a.ablauf_min) + plus, anfahrt_zuschlag_min: plus })
+    if (a.ziel_ende_min) neu.ziel_ende_min = a.ziel_ende_min + plus
+    aus[id] = neu
+  }
+  return aus
 }
 
 function karteGueltig(k) {
@@ -85,4 +135,4 @@ function karteGueltig(k) {
   return true
 }
 
-module.exports = { mitKarte, karteGueltig }
+module.exports = { mitKarte, karteGueltig, anfahrtZiele }
