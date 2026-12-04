@@ -91,7 +91,8 @@ for (const [id, a] of Object.entries(R.ARBEITGEBER)) {
 }
 for (const [id, m] of Object.entries(R.MITGLIEDSCHAFTEN)) {
   if (m.grundausbildung && !R.LEHRGAENGE[m.grundausbildung]) f(`MITGLIEDSCHAFTEN.${id}: unbekannte Grundausbildung`)
-  if (!(m.eintritt > 0)) f(`MITGLIEDSCHAFTEN.${id}: eintritt fehlt`)
+  // 0 heißt kostenlos (Feuerwehr seit 0.48.1)
+  if (!(typeof m.eintritt === "number" && m.eintritt >= 0)) f(`MITGLIEDSCHAFTEN.${id}: eintritt fehlt`)
 }
 if (!(R.FITNESS && R.FITNESS.start > 0 && R.FITNESS.max > R.FITNESS.start)) f("FITNESS: start und max prüfen")
 for (const [id, o] of Object.entries(R.ORGANISATIONEN)) {

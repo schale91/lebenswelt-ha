@@ -671,7 +671,8 @@ const EINWOHNER = { grund: 3, je_level: 1, einzug_roh_je: 400, start_feuerwehr: 
  * Freiwillige Feuerwehr eintreten; außerhalb ihrer Schicht rücken sie dann mit aus. Der Sportverein hebt die Fitness.
  */
 const MITGLIEDSCHAFTEN = {
-  feuerwehr: { name: "Freiwillige Feuerwehr", eintritt: 150, grundausbildung: "tm1", grundausbildung_h: 16, fuer_org: ["polizei", "rettungsdienst", "buerger"], braucht_haus: true },
+  // Eintritt in die Freiwillige Feuerwehr samt Grundausbildung kostenlos (Wunsch von Alex, 04.12.2026); die Grundausbildung dauert weiter 16 h
+  feuerwehr: { name: "Freiwillige Feuerwehr", eintritt: 0, grundausbildung: "tm1", grundausbildung_h: 16, fuer_org: ["polizei", "rettungsdienst", "buerger"], braucht_haus: true },
   sportverein: { name: "Sportverein", eintritt: 200, ab_level: 5 },
   // Ehrenamt im DRK-Ortsverein, wie die Feuerwehr von zu Hause alarmiert (zweite Organisation neben der Hauptorganisation)
   drk: { name: "DRK-Ortsverein", eintritt: 120, ab_level: 20, grundausbildung: "sanitaetshelfer", grundausbildung_h: 16, fuer_org: ["feuerwehr", "polizei", "rettungsdienst", "buerger"], braucht_haus: true },

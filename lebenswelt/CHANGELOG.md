@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.48.1
+
+- Einsatzspiel: Der Eintritt in die Freiwillige Feuerwehr ist kostenlos, samt Grundausbildung (Wunsch von Alex, 04.12.2026): `MITGLIEDSCHAFTEN.feuerwehr.eintritt` 0 statt 150. Gilt für Einwohner ohne Dienst (`org: "buerger"`) genauso wie für Polizei und Rettungsdienst aus dem Dorf; die Grundausbildung (Truppmann 1, 16 h) bleibt, ebenso Haus, Lehrgang und höchstens zwei Organisationen als Bedingung. DRK, DLRG, THW und Sportverein kosten wie bisher. Der Kauf mit Preis 0 läuft durch (`preis()` gibt 0, das Kaufbuch bucht 0 Münzen), auch in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route. `werkzeuge/pruefe-regelwerk.js` lässt einen Eintritt von 0 zu.
+- Neuer Test `test/mitgliedschaft.test.js`: Bürger mit Haus tritt kostenlos ein, Grundausbildung läuft 16 h, zweite Organisation geht für Bürger, dritte nicht; ohne Haus und im Lehrgang abgelehnt; DRK kostet weiter.
+
 ## 0.48.0
 
 - Einsatzspiel: Stadtumbau Elbe Springs (Wunsch von Alex, 02.12.2026): Die Fahrzeuge der Einsatzkräfte haben jetzt einen messbaren Einfluss auf die Zeit. Gilt genauso in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route. Konzept: `docs/einsatzspiel/STADTUMBAU.md`.
