@@ -4154,9 +4154,18 @@ function kaufe(stand, auftrag, jetzt, R) {
       if (p.lehrgang_laeuft) return fehler("Die Person ist gerade in einem Lehrgang.")
       if (m.fitness_min && fitnessVon(R, p) < m.fitness_min) return fehler("Dafür braucht es Fitness " + m.fitness_min + ". Training im Sportverein hilft.")
       p.mitglied = (p.mitglied || []).concat([id])
-      if (m.grundausbildung) p.lehrgang_laeuft = { id: m.grundausbildung, bis: jetzt + Math.round(m.grundausbildung_h * STD) }
+      // Wer die Grundausbildung schon hat (früher Mitglied, ausgetreten), braucht sie nicht noch einmal (0.48.1)
+      if (m.grundausbildung && p.lehrgaenge[m.grundausbildung] === undefined) p.lehrgang_laeuft = { id: m.grundausbildung, bis: jetzt + Math.round(m.grundausbildung_h * STD) }
     }
     roh = m.eintritt
+  } else if (art === "austritt") {
+    // Austreten (Wunsch von Alex, 04.12.2026): kostenlos, damit sich Einwohner frei zuweisen lassen
+    const p = person()
+    if (!p) return fehler("Unbekannte Person.")
+    const a = austreten(R, s, p, id, jetzt)
+    if (a.fehler) return fehler(a.fehler)
+    roh = 0
+    buchung = "austritt:" + id + ":" + p.id
   } else if (art === "einladung") {
     // Figur aus einer Geschichte zieht kostenlos in eine Dienstwohnung ein (einmal je Figur)
     if (s.welt !== "elbe") return fehler("Einladungen gibt es nur in Elbe Springs.")
@@ -4202,6 +4211,61 @@ function kaufe(stand, auftrag, jetzt, R) {
   // Neues Gerät, Fahrzeug, Lehrgang, Einsatzart: Der Gerätewart schaut gleich nach
   gwAnstossen(R, s)
   return buchung ? { stand: s, preis: preis(R, roh), buchung } : { stand: s, preis: preis(R, roh) }
+}
+
+/** Organisationen, aus denen man austreten kann (Mitgliedschaft, bei der Feuerwehr auch als Hauptorganisation). */
+const AUSTRITT_ORGS = ["feuerwehr", "drk", "dlrg", "thw"]
+
+/** Ist die Person gerade in einem Einsatz gebunden (alarmiert, unterwegs, vor Ort, Rückfahrt)? Bereitschaft zählt nicht. */
+function imEinsatzGebunden(s, p, t) {
+  if (!frei(p, t)) return true
+  return (s.laufend || []).some((e) => e.status !== "abgeschlossen" && e.plan && !(e.plan.einsatzbereit <= t) && (e.plan.personen || []).some((x) => x.id === p.id))
+}
+
+/**
+ * Warum die Person gerade nicht aus der Organisation austreten kann, sonst null. Polizei und Rettungsdienst sind
+ * Dienststellen (Hauptorganisation bleibt), ihre Feuerwehr- oder Ehrenamtsmitgliedschaft lässt sich beenden.
+ */
+function austrittSperre(R, s, p, org, t) {
+  if (AUSTRITT_ORGS.indexOf(org) < 0) return "Aus dieser Organisation kann man nicht austreten."
+  const haupt = p.org === org
+  if (!haupt && (p.mitglied || []).indexOf(org) < 0) return "Die Person ist nicht in dieser Organisation."
+  if (haupt && org !== "feuerwehr") return "Das ist die Hauptorganisation der Person."
+  if (imEinsatzGebunden(s, p, t)) return "Die Person ist gerade im Einsatz. Danach kann sie austreten."
+  const l = p.lehrgang_laeuft && p.lehrgang_laeuft.bis > t ? R.LEHRGAENGE[p.lehrgang_laeuft.id] : null
+  const grund = R.MITGLIEDSCHAFTEN[org] && R.MITGLIEDSCHAFTEN[org].grundausbildung
+  if (l && l.org === org && p.lehrgang_laeuft.id !== grund) return "Die Person ist gerade im Lehrgang „" + l.name + "“. Danach kann sie austreten."
+  return null
+}
+
+/**
+ * Austritt (0.48.1): Die Person verlässt die Organisation. Aus der Hauptorganisation Feuerwehr wird sie Einwohnerin oder
+ * Einwohner (org "buerger") und wohnt weiter im Haus. Eine laufende Grundausbildung dieser Organisation endet; was sie an
+ * Lehrgängen hat, bleibt (beim Wiedereintritt keine neue Grundausbildung). Jobs, die die Mitgliedschaft brauchen
+ * (Gerätewart), enden; der Gerätewart hört mitten im Packen auf, Bereitschaft am Gerätehaus endet. Gibt {} oder {fehler}.
+ */
+function austreten(R, s, p, org, t) {
+  const sperre = austrittSperre(R, s, p, org, t)
+  if (sperre) return { fehler: sperre }
+  if (p.org === org) p.org = "buerger"
+  else p.mitglied = (p.mitglied || []).filter((m) => m !== org)
+  if (!p.mitglied || !p.mitglied.length) delete p.mitglied
+  const grund = R.MITGLIEDSCHAFTEN[org] && R.MITGLIEDSCHAFTEN[org].grundausbildung
+  if (p.lehrgang_laeuft && (p.lehrgang_laeuft.id === grund || p.lehrgang_laeuft.bis <= t)) {
+    if (p.lehrgang_laeuft.bis <= t) p.lehrgaenge[p.lehrgang_laeuft.id] = p.lehrgang_laeuft.bis
+    p.lehrgang_laeuft = null
+  }
+  const ag = p.arbeitgeber && R.ARBEITGEBER && R.ARBEITGEBER[p.arbeitgeber]
+  if (ag && ag.nur_org && !istMitglied(p, ag.nur_org)) {
+    p.beruf = "ohne"
+    delete p.arbeitgeber
+  }
+  if (org === "feuerwehr" && !istMitglied(p, "feuerwehr")) {
+    delete p.am_fw
+    gwAbbrechen(s, [], [p.id])
+    if (s.geraetewart) gwWecken(s, t)
+  }
+  return {}
 }
 
 /** Gerät zwischen Lager und Fahrzeug bewegen. richtung "ein" (Lager → Fahrzeug) oder "aus". */
@@ -4430,5 +4494,5 @@ module.exports = {
   muellautoPunkt,
   pegelReicht,
   // für Tests
-  _intern: { stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
+  _intern: { austrittSperre, austreten, imEinsatzGebunden, stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
 }
