@@ -1,5 +1,15 @@
 # Änderungen
 
+## 0.48.1
+
+- Einsatzspiel: Der Eintritt in die Freiwillige Feuerwehr ist kostenlos, samt Grundausbildung (Wunsch von Alex, 04.12.2026): `MITGLIEDSCHAFTEN.feuerwehr.eintritt` 0 statt 150. Gilt für Einwohner ohne Dienst (`org: "buerger"`) genauso wie für Polizei und Rettungsdienst aus dem Dorf; die Grundausbildung (Truppmann 1, 16 h) bleibt, ebenso Haus, Lehrgang und höchstens zwei Organisationen als Bedingung. DRK, DLRG, THW und Sportverein kosten wie bisher. Der Kauf mit Preis 0 läuft durch (`preis()` gibt 0, das Kaufbuch bucht 0 Münzen), auch in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route. `werkzeuge/pruefe-regelwerk.js` lässt einen Eintritt von 0 zu.
+- Einsatzspiel: Austreten (Wunsch von Alex, 04.12.2026: „man muss auch austreten können, damit man das Personal später bei 50 Einwohnern gut zuweisen kann“). Neuer Kauf mit Preis 0 `{ art: "austritt", id: <org>, ziel: <Person> }` über dieselbe Kauf-Logik und Transaktion wie alle Käufe, keine neue Route; auf dem Handy rechnet `lokal.ts` mit denselben Dateien.
+  - Geht für die Feuerwehr (Mitgliedschaft oder Hauptorganisation; dann wird die Person Einwohnerin oder Einwohner mit `org: "buerger"` und wohnt weiter im Haus) und für DRK, DLRG und THW. Polizei und Rettungsdienst bleiben als Hauptorganisation (Dienststellen), ihre Feuerwehr- oder Ehrenamtsmitgliedschaft lässt sich beenden.
+  - Gesperrt mit Grund, solange die Person im Einsatz gebunden ist (`belegt_bis` oder im Plan eines laufenden Einsatzes bis zur Einsatzbereitschaft) oder einen anderen Lehrgang dieser Organisation macht. Bereitschaft am Gerätehaus sperrt nicht und endet.
+  - Eine laufende Grundausbildung dieser Organisation endet. Lehrgänge, Schutzausrüstung und Erfahrung bleiben gespeichert. Beim Eintritt beginnt die Grundausbildung nur noch, wenn die Person sie nicht schon hat (vorher immer).
+  - Jobs, die die Mitgliedschaft brauchen (`ARBEITGEBER.*.nur_org`, Gerätewart), enden mit Job „ohne“; laufende Packarbeit des Gerätewarts an Fahrzeugen endet (`gwAbbrechen`), der Gerätewart wird neu geweckt. Personen sind sonst nirgends fest Fahrzeugen, Funktionen oder Reservesätzen zugeordnet (Leitstelle und Gerätewart rechnen jedes Mal neu), deshalb zeigt danach nichts mehr auf die alte Mitgliedschaft.
+- Neuer Test `test/mitgliedschaft.test.js`: Bürger mit Haus tritt kostenlos ein, Grundausbildung läuft 16 h, zweite Organisation geht für Bürger, dritte nicht; ohne Haus und im Lehrgang abgelehnt; DRK kostet weiter. Austritt mit Wiedereintritt ohne neue Grundausbildung, Abbruch der Grundausbildung, Sperre im Einsatz, Gerätewart verliert den Job, Hauptorganisation Feuerwehr wird Bürger, Polizei und Rettungsdienst bleiben, DRK, DLRG und THW.
+
 ## 0.48.0
 
 - Einsatzspiel: Stadtumbau Elbe Springs (Wunsch von Alex, 02.12.2026): Die Fahrzeuge der Einsatzkräfte haben jetzt einen messbaren Einfluss auf die Zeit. Gilt genauso in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route. Konzept: `docs/einsatzspiel/STADTUMBAU.md`.

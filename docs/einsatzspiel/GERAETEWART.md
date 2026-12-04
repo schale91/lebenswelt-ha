@@ -30,7 +30,7 @@ nichts hängt an Aufgaben, Arbeit oder Pomodoro.
 
 Wer den Job schon vor dieser Version hatte, ohne in der Feuerwehr zu sein (Heinz aus der Geschichte „Der neue
 Rüstwagen“ zieht als Bürger ein), behält ihn, packt aber erst, wenn er in die Feuerwehr eintritt (Mitgliedschaft
-Feuerwehr, 150 Münzen, Grundausbildung 16 h). Niemand verliert etwas.
+Feuerwehr, seit 0.48.1 kostenlos, Grundausbildung 16 h). Niemand verliert etwas.
 
 **Einsatz hat Vorrang:** Der Gerätewart ist auch Einsatzkraft. Wird er alarmiert (auch vergeblich), endet seine
 Packarbeit; das Fahrzeug behält, was schon drauf ist. Zum Gerätehaus kommt er beim Alarm wie alle über seinen Heimweg
