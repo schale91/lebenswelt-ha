@@ -1,4 +1,4 @@
-// Partnerstadt besuchen (0.49.0, Wunsch von Alex, 07.12.2026): node --test test/*.test.js
+// Partnerstadt besuchen (0.51.0, Wunsch von Alex, 07.12.2026): node --test test/*.test.js
 // Wichtigster Teil: Die Antwort enthält nur die Whitelist, nie Aufgaben, Vorgänge, Alex OS, Routinen, Pomodoro,
 // Belohnungskonto, Kalender, Paperless, Schreibtrainer, Notizen, Kraftbuch oder Ähnliches.
 const test = require("node:test")

@@ -55,7 +55,7 @@ Push-Nachrichten (mit eingerichtetem `fcm_dienstkonto`): an die Familie, wenn �
 
 Routen: `GET /api/lebenswelt/familie` (Bewegung der Familie für den Buggy und die Wochenübersicht, dazu der Stand der Wünsche).
 
-**Partnerstadt (ab 0.49.0):** An der Bushaltestelle „Partnergemeinde“ in Elbe Springs besuchen sich die Personen des Haushalts gegenseitig, nur zum Ansehen. `GET /api/lebenswelt/partnerstadt` nennt die anderen Personen mit Spielstand (Vorname, Level, Einwohnerzahl; erst die andere Welt, höchstens 12), `GET /api/lebenswelt/partnerstadt/{id}` die Stadt einer Person: Stadtplan, Tiere, Gebäude, Häuser, Einwohner, Fahrzeuge und Baustellen des Einsatzspiels. Nur diese Felder (Whitelist in `pb_hooks/partnerstadt.js`), nie Aufgaben, Vorgänge, Routinen, Pomodoro, Münzen, Kalender, Paperless, Notizen, Kraftbuch, Bewegung oder Einsätze. Die eigene Stadt kommt dort nie (404).
+**Partnerstadt (ab 0.51.0):** An der Bushaltestelle „Partnergemeinde“ in Elbe Springs besuchen sich die Personen des Haushalts gegenseitig, nur zum Ansehen. `GET /api/lebenswelt/partnerstadt` nennt die anderen Personen mit Spielstand (Vorname, Level, Einwohnerzahl; erst die andere Welt, höchstens 12), `GET /api/lebenswelt/partnerstadt/{id}` die Stadt einer Person: Stadtplan, Tiere, Gebäude, Häuser, Einwohner, Fahrzeuge und Baustellen des Einsatzspiels. Nur diese Felder (Whitelist in `pb_hooks/partnerstadt.js`), nie Aufgaben, Vorgänge, Routinen, Pomodoro, Münzen, Kalender, Paperless, Notizen, Kraftbuch, Bewegung oder Einsätze. Die eigene Stadt kommt dort nie (404).
 
 ### Lebenswelt Fit lokal auf dem Handy (ab 0.43.0)
 
@@ -194,6 +194,7 @@ Die Datenbank-App liest Gmail nicht selbst. Eine Claude-Routine (Text in `docs/i
 | PATCH | `/api/lebenswelt/dokumente/{id}` | `{daten:{…}}` zusammenführen; Punkt im Schlüssel ändert verschachtelte Werte, `null` löscht |
 | DELETE | `/api/lebenswelt/dokumente/{id}` | als gelöscht markieren |
 | GET | `/api/lebenswelt/suche?q=…&typ=…&offen=1` | Suche im Titel und in der Nummer |
+| POST | `/api/lebenswelt/erledigt` | `{titel, aufwand?, energie?, bereich?, erledigt_am?, quelle?, schluessel?}` Erledigtes aus einer Claude-Sitzung melden (nur volle Lebenswelt, Anleitung `ERLEDIGT_MELDEN.md`) |
 | GET | `/api/lebenswelt/personen` | bekannte Personen |
 | GET | `/api/lebenswelt/einsatz/regelwerk` | Regelwerk des Einsatzspiels |
 | GET | `/api/lebenswelt/einsatz/stand` | bis jetzt fortgeschriebener Stand mit laufenden Einsätzen und Wetter |
