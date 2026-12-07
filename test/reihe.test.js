@@ -561,6 +561,11 @@ test("Erst laufen, dann weiter: gemerkte Tage werden erst nach dem Lauf eingelö
   I.reiheWeiter(R, gelaufen(s), T0)
   assert.ok(s.einsatzarten[g[0].art] && !s.einsatzarten[g[1].art])
   assert.equal(I.wartetAufLauf(R, s), g[0].art)
+  // Am Ende der Reihe kommt nichts mehr: kein Hinweis für die App
+  s.reihe = L.length
+  s.neueste_freigabe = { art: g[g.length - 1].art, zeit: T0, gelaufen: false }
+  s.einsatzarten[g[g.length - 1].art] = s.einsatzarten[g[g.length - 1].art] || { gekauft: T0, naechster: T0 + 1e13, nr: 0, anzahl: 0, erfolgreich: 0, beste_sterne: 0 }
+  assert.equal(S.fortschreiben(s, T0 + MIN, trocken, R).wartet_auf_lauf, null)
 })
 
 test("Erst laufen, dann weiter: alte Stände leiten die neueste Freischaltung aus Tagen und eingelösten Tagen ab", () => {

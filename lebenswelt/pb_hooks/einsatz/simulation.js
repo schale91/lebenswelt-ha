@@ -1383,7 +1383,8 @@ function erstatteEinsatzarten(R, s, jetzt) {
  */
 function naechsteFreischaltung(R, s) {
   s.naechste_freischaltung = freischaltKandidaten(R, s)[0] || null
-  s.wartet_auf_lauf = wartetAufLauf(R, s)
+  // Am Ende der Reihe kommt nichts mehr, dann wartet auch nichts
+  s.wartet_auf_lauf = !R.FREISCHALTREIHE || s.reihe < R.FREISCHALTREIHE.length ? wartetAufLauf(R, s) : null
   const L = R.FREISCHALTREIHE
   if (!L) return
   s.stufe = stufeVon(R, s)
