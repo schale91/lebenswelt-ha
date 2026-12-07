@@ -4,7 +4,7 @@ const assert = require("node:assert/strict")
 const R = require("../lebenswelt/pb_hooks/einsatz/regelwerk.js")
 const S = require("../lebenswelt/pb_hooks/einsatz/simulation.js")
 const A = require("../lebenswelt/pb_hooks/einsatz/ablauf.js")
-const { vorspulen, schritt, mitPolizei } = require("./reihe_hilfe.js")
+const { vorspulen, schritt, mitPolizei, gelaufen } = require("./reihe_hilfe.js")
 
 const T0 = Date.UTC(2026, 9, 13, 8) // Dienstag, 10 Uhr Ortszeit
 const MIN = 60000
@@ -21,8 +21,12 @@ const reiheArten = Object.entries(R.EINSATZARTEN)
   .filter(([, a]) => !a.folge_nur && !a.baustelle)
   .map(([id]) => id)
 
-/** Ein Tag mit lauter 5-Sterne-Einsätzen am Tag von t, dann bis kurz nach Mitternacht fortschreiben (ohne echte Einsätze). */
-function fuenfSterneTag(s, wetter = trocken) {
+/**
+ * Ein Tag mit lauter 5-Sterne-Einsätzen am Tag von t, dann bis kurz nach Mitternacht fortschreiben (ohne echte Einsätze).
+ * Die zuletzt freigeschaltete Art gilt dabei als gelaufen (mitLauf: false lässt sie ungelaufen).
+ */
+function fuenfSterneTag(s, wetter = trocken, mitLauf = true) {
+  if (mitLauf) gelaufen(s)
   for (const a of Object.values(s.einsatzarten)) a.naechster = s.bis + 1e13
   s.training_naechster = s.bis + 1e13
   s.tage = s.tage || {}
@@ -192,6 +196,11 @@ test("Meilenstein-Hürde: gute Tage werden gemerkt (höchstens 3) und eingelöst
   for (const bp of ["bp01", "bp02", "bp03", "bp04"]) mitHaus = kaufe(mitHaus, { art: "bauplatz", id: bp }, nach.bis)
   const einzug = Math.max(...mitHaus.baustellen.map((b) => b.ende))
   const fertig2 = S.fortschreiben(mitHaus, einzug + MIN, trocken, R)
+  // Erst laufen, dann weiter (07.12.2026): eingelöst wird einer, die beiden anderen Tage warten, bis er gelaufen ist
+  assert.equal(fertig2.freischalt_guthaben, 2)
+  assert.equal(fertig2.eingeloest.length, 1)
+  assert.equal(fertig2.wartet_auf_lauf, fertig2.eingeloest[0].id)
+  for (let i = 0; i < 2; i++) I.reiheWeiter(R, gelaufen(fertig2), einzug + MIN)
   assert.equal(fertig2.freischalt_guthaben, 0)
   assert.deepEqual(fertig2.eingeloest.map((x) => x.id), L.slice(pos("kraefte:feuerwehr:4") + 1, pos("kraefte:feuerwehr:4") + 4).map((x) => x.art))
   assert.ok(fertig2.eingeloest.every((x) => x.zeit >= einzug - 2 * STD && x.zeit <= einzug + MIN), "gleich beim Einzug")
@@ -211,8 +220,13 @@ test("Guthaben stoppt am nächsten Meilenstein und verfällt nicht; am Ende der 
   I.reiheWeiter(R, s, T0)
   assert.equal(s.reihe, pos("bau:bauhof:1"), "ohne Gemeindearbeiter ist der Bauhof-Meilenstein offen")
   s = kaufe(s, { art: "personal", id: "bauhof" }, T0)
-  // bh_ast, th_kind_auto, bh_streuen eingelöst, dann silvester als Einsatz: Guthaben 0
+  // Erst laufen, dann weiter: zuerst nur bh_ast, nach je einem Lauf th_kind_auto und bh_streuen
+  assert.deepEqual(s.eingeloest.map((x) => x.id), ["bh_ast"])
+  assert.equal(s.freischalt_guthaben, 2)
+  for (let i = 0; i < 2; i++) I.reiheWeiter(R, gelaufen(s), T0)
   assert.deepEqual(s.eingeloest.map((x) => x.id), ["bh_ast", "th_kind_auto", "bh_streuen"])
+  assert.equal(s.freischalt_guthaben, 0)
+  gelaufen(s)
   s.reihe = pos("silvester")
   s.freischalt_guthaben = 2
   s.eingeloest = []
@@ -483,4 +497,87 @@ test("Jeder Kräfte-Meilenstein ist erfüllbar: Stellen im Gebäude, Wohnhäuser
   assert.deepEqual(fehler, [])
   // Ohne Wohnviertel 2 reichen die Häuser für die 20 Feuerwehrleute nicht: deshalb steht es davor
   assert.ok(pos("viertel:wohnen2") < pos("kraefte:feuerwehr:20"))
+})
+
+// Erst laufen, dann weiter (Wunsch vom 07.12.2026): Die nächste Einsatzart kommt erst, wenn die neueste einmal gelaufen ist
+test("Erst laufen, dann weiter: ein 5-Sterne-Tag schaltet nichts frei, solange die neueste Art nicht einmal gelaufen ist", () => {
+  let s = mitPolizei(S, R, S.neuerStand(R, T0, 11), 2, T0)
+  // Startarten zählen nicht als Freischaltung
+  assert.equal(s.neueste_freigabe, null)
+  assert.equal(s.wartet_auf_lauf, null)
+  let r = fuenfSterneTag(s)
+  s = r.s
+  assert.deepEqual(r.tag.freigeschaltet, ["b_muelltonne"])
+  assert.deepEqual([s.neueste_freigabe.art, s.neueste_freigabe.gelaufen], ["b_muelltonne", false])
+  assert.equal(s.wartet_auf_lauf, "b_muelltonne", "noch nicht übernommen, also auch noch nicht gelaufen")
+  // Nächster 5-Sterne-Tag ohne Lauf: nichts freigeschaltet, nicht gemerkt, der Tag sagt warum
+  r = fuenfSterneTag(s, trocken, false)
+  s = r.s
+  assert.deepEqual(r.tag.freigeschaltet, [])
+  assert.equal(r.tag.wartet_auf_lauf, "b_muelltonne")
+  assert.ok(!r.tag.gemerkt)
+  assert.equal(s.freischalt_guthaben, 0)
+  assert.equal(s.naechste_freischaltung, "th_oelspur", "die nächste bleibt dieselbe")
+  // Übernehmen und ein verfallener Einsatz: zählt nicht als gelaufen
+  s = kaufe(s, { art: "einsatzart", id: "b_muelltonne" }, s.bis)
+  for (const a of Object.values(s.einsatzarten)) a.naechster = s.bis + 1e13
+  let so = S.sofort(s, "b_muelltonne", s.bis, trocken, R)
+  assert.ok(!so.fehler, so.fehler)
+  Object.assign(so.einsatz, { wartet: false, status: "verfallen", grund: "Test", ende: so.stand.bis + MIN })
+  s = S.fortschreiben(so.stand, so.stand.bis + 2 * MIN, trocken, R)
+  assert.ok(s.abgeschlossen.some((e) => e.art === "b_muelltonne" && e.status === "verfallen"))
+  assert.equal(s.wartet_auf_lauf, "b_muelltonne", "verfallen zählt nicht")
+  r = fuenfSterneTag(s, trocken, false)
+  assert.deepEqual(r.tag.freigeschaltet, [])
+  // Ein abgeschlossener Einsatz (Sterne egal) gibt den Weg frei, der nächste gute Tag schaltet die nächste Art frei
+  s = r.s
+  so = S.sofort(s, "b_muelltonne", s.bis, trocken, R)
+  assert.ok(!so.fehler, so.fehler)
+  s = S.fortschreiben(so.stand, so.stand.bis + 6 * STD, trocken, R)
+  assert.ok(s.abgeschlossen.some((e) => e.id === so.einsatz.id && e.status === "abgeschlossen"))
+  assert.equal(s.neueste_freigabe.gelaufen, true)
+  assert.equal(s.wartet_auf_lauf, null)
+  r = fuenfSterneTag(s, trocken, false)
+  assert.deepEqual(r.tag.freigeschaltet, ["th_oelspur"])
+  assert.equal(r.s.wartet_auf_lauf, "th_oelspur")
+})
+
+test("Erst laufen, dann weiter: gemerkte Tage werden erst nach dem Lauf eingelöst, Großlagen gehören dazu", () => {
+  let s = S.neuerStand(R, T0, 14)
+  s.reihe = pos("bau:bauhof:1")
+  s.freischalt_guthaben = 2
+  s.gebaeude.bauhof = 1
+  s = kaufe(s, { art: "personal", id: "bauhof" }, T0)
+  assert.deepEqual(s.eingeloest.map((x) => x.id), ["bh_ast"])
+  assert.deepEqual([s.freischalt_guthaben, s.wartet_auf_lauf], [1, "bh_ast"])
+  I.reiheWeiter(R, s, T0)
+  assert.equal(s.eingeloest.length, 1, "ohne Lauf nichts Neues")
+  I.reiheWeiter(R, gelaufen(s), T0)
+  assert.deepEqual(s.eingeloest.map((x) => x.id), ["bh_ast", "th_kind_auto"])
+  // Großlage als neueste: die nächste erst nach ihrem Lauf
+  const g = L.filter((x) => x.grosslage)
+  s.reihe = pos(g[0].id)
+  s.freischalt_guthaben = 2
+  I.reiheWeiter(R, gelaufen(s), T0)
+  assert.ok(s.einsatzarten[g[0].art] && !s.einsatzarten[g[1].art])
+  assert.equal(I.wartetAufLauf(R, s), g[0].art)
+})
+
+test("Erst laufen, dann weiter: alte Stände leiten die neueste Freischaltung aus Tagen und eingelösten Tagen ab", () => {
+  const alt = S.neuerStand(R, T0, 15)
+  delete alt.neueste_freigabe
+  alt.tage = { "2026-10-10": { anzahl: 1, sterne: 5, erfolgreich: 1, arten: [], abgerechnet: true, freigeschaltet: ["b_muelltonne"] } }
+  alt.eingeloest = [{ id: "th_oelspur", zeit: Date.UTC(2026, 9, 12, 9) }]
+  alt.freigeschaltet.push("b_muelltonne", "th_oelspur")
+  alt.einsatzarten.th_oelspur = { gekauft: T0 - STD, naechster: T0 + 1e13, nr: 0, anzahl: 0, erfolgreich: 0, beste_sterne: 0 }
+  const s = S.fortschreiben(alt, T0 + MIN, trocken, R)
+  assert.equal(s.neueste_freigabe.art, "th_oelspur", "der eingelöste Tag ist jünger")
+  assert.equal(s.wartet_auf_lauf, "th_oelspur")
+  // Schon einmal geschafft: nichts im Weg
+  alt.einsatzarten.th_oelspur.erfolgreich = 3
+  assert.equal(S.fortschreiben(alt, T0 + MIN, trocken, R).wartet_auf_lauf, null)
+  // Ohne jede Freischaltung in den Tagen: keine Sperre
+  const leer = S.neuerStand(R, T0, 16)
+  delete leer.neueste_freigabe
+  assert.equal(S.fortschreiben(leer, T0 + MIN, trocken, R).wartet_auf_lauf, null)
 })

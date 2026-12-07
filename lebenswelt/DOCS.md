@@ -224,4 +224,4 @@ Die Datenbank-App liest Gmail nicht selbst. Eine Claude-Routine (Text in `docs/i
 | POST | `/api/lebenswelt/gmail/abholen` | App: XP der Entscheidungen abholen (`{xp, skill, eintraege}`) |
 | POST | `/api/lebenswelt/routinen/lauf` | Fällige Aufgaben aus Routinen (typ `routine`) sofort anlegen, sonst stündlich ab 4 Uhr (`{angelegt, verfallen, tag}`) |
 
-Das Einsatzspiel rechnet jede Minute im Hintergrund weiter. Es nutzt keine KI und verbraucht kein Guthaben. Die Dokumente `einsatzwelt` und `einsatz` sind über die allgemeinen Dokument-Routen nur lesbar.
+Das Einsatzspiel schaltet nach jedem 5-Sterne-Tag (Tagesdurchschnitt ab 4,9) die nächste Einsatzart der Freischaltreihe frei, aber erst, wenn die zuletzt freigeschaltete einmal gelaufen ist (ab 0.52.0; Einzelheiten in `docs/einsatzspiel/FREISCHALTREIHE.md`). Das Einsatzspiel rechnet jede Minute im Hintergrund weiter. Es nutzt keine KI und verbraucht kein Guthaben. Die Dokumente `einsatzwelt` und `einsatz` sind über die allgemeinen Dokument-Routen nur lesbar.

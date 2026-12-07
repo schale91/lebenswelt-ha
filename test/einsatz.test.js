@@ -516,6 +516,8 @@ test("Freischaltung (Regel 3): eine gemeinsame Reihe über Feuerwehr und Polizei
     if (i > 0) assert.equal(s.naechste_freischaltung, erwartet, "der Stand nennt, was als Nächstes kommt")
     s.tage = s.tage || {}
     s.tage[tag] = { anzahl: 2, sterne: 10, erfolgreich: 2, fuenf: 2, arten: ["tier_katze"], abgerechnet: false }
+    // Erst laufen, dann weiter (07.12.2026): Die zuletzt freigeschaltete Art gilt als gelaufen
+    if (s.neueste_freigabe) s.neueste_freigabe.gelaufen = true
     s = S.fortschreiben(s, S._intern.tagesende(tag) + MIN, trocken, R)
     assert.deepEqual(s.tage[tag].freigeschaltet, [erwartet], "Tag " + (i + 1))
     reihe.push(erwartet)
