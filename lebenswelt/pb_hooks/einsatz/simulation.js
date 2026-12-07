@@ -2440,6 +2440,7 @@ function bedingungFaktor(art, t, wetter) {
   const b = art.bedingung
   if (!b) return 1
   const z = ortszeit(t)
+  if (b.nur_monate && b.nur_monate.indexOf(z.monat) < 0) return 0
   const datum = (z.monat < 10 ? "0" : "") + z.monat + "-" + (z.tag < 10 ? "0" : "") + z.tag
   const passt = (!b.wetter || b.wetter.indexOf(wetter) >= 0) && (!b.monate || b.monate.indexOf(z.monat) >= 0) && (!b.stunden || b.stunden.indexOf(z.stunde) >= 0) && (!b.wochentage || b.wochentage.indexOf(z.wochentag) >= 0) && (!b.daten || b.daten.indexOf(datum) >= 0)
   if (passt) return b.faktor === undefined ? 1 : b.faktor

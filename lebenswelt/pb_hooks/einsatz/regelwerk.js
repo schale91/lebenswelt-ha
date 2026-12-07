@@ -1333,7 +1333,7 @@ for (const sid of Object.keys(SIRENEN.standorte)) {
  * mindestens: ohne das wird nicht ausgerückt bzw. nicht begonnen.
  * optimal: fehlt etwas davon, gibt es Abzüge bei den Sternen.
  * regeln: Vorschriften, die geprüft werden (siehe REGELN).
- * bedingung: Wetter, Jahreszeit, Uhrzeit.
+ * bedingung: Wetter, Jahreszeit, Uhrzeit. nur_monate: außerhalb dieser Monate nie (Faktor 0), egal was sonst gilt.
  * folge: weitere Einsätze, die automatisch mit entstehen (z. B. Verkehrsregelung durch die Polizei).
  */
 const EINSATZARTEN = {
@@ -1532,6 +1532,8 @@ const EINSATZARTEN = {
     zufall: { fehlalarm: 0.8, folge_bei_echt: "b_wohnung" },
     text: "Aus einer Wohnung piept seit Minuten ein Rauchmelder, auf Klingeln öffnet niemand. Im Treppenhaus riecht es leicht verbrannt.",
     verfallen_text: "Die Nachbarn haben den Vermieter erreicht. Angebranntes Essen, der Topf ist hinüber, die Küche voller Rauch.",
+    // Heizperiode: Kerzen, Kamine und Heizlüfter, im Winter etwas häufiger (Freigabe KW 49)
+    bedingung: { monate: [10, 11, 12, 1, 2, 3], faktor: 1.3, sonst_faktor: 1 },
   },
   // Freigabe KW 47: nur im Advent und bis Heilige Drei Könige (1. Dezember bis 6. Januar). Kleinbrand B 1 nach FwDV 3:
   // ein Trupp mit Kleinlöschgerät reicht, die Staffel lüftet mit dem Lüfter und kontrolliert mit der Wärmebildkamera.
@@ -1618,6 +1620,8 @@ const EINSATZARTEN = {
     folge: ["p_absperrung", "rd_versorgung", "drk_betreuung"],
     text: "Aus dem Obergeschoss dringt Rauch, eine Person ist am Fenster zu sehen.",
     verfallen_text: "Die Nachbarfeuerwehren haben übernommen. Die Wohnung ist ausgebrannt.",
+    // Heizperiode: Kerzen, Kamine und Heizlüfter, im Winter etwas häufiger (Freigabe KW 49)
+    bedingung: { monate: [10, 11, 12, 1, 2, 3], faktor: 1.3, sonst_faktor: 1 },
   },
   b_scheune: {
     org: "feuerwehr", name: "Scheunenbrand", stichwort: "B landwirtschaftlich", preis: 12000,
@@ -1817,6 +1821,8 @@ const EINSATZARTEN = {
     optimal: { personen: 1, geraete: [[{ abschleppbrille: 1 }, { plateau: 1 }]] },
     text: "Ein Auto springt nicht mehr an und steht halb auf der Fahrbahn.",
     verfallen_text: "Der Fahrer hat einen Abschleppdienst aus der Stadt gerufen, die Straße war lange halb blockiert.",
+    // Frost: leere Batterien im Winter (Freigabe KW 49)
+    bedingung: { monate: [12, 1, 2], faktor: 1.5, sonst_faktor: 1 },
   },
   ab_graben: {
     org: "werkstatt", name: "PKW im Graben", stichwort: "Bergung", preis: 600, harmlos: true,
@@ -1908,6 +1914,8 @@ const EINSATZARTEN = {
     optimal: { personen: 2, geraete: [[{ tragestuhl: 1 }], [{ vakuumschienen: 1 }]] },
     text: "Ein älterer Herr ist gestürzt und kommt nicht mehr allein hoch, das Handgelenk schmerzt.",
     verfallen_text: "Die Nachbarwache war nach langer Zeit da.",
+    // Glätte: Stürze auf Gehwegen (Freigabe KW 49)
+    bedingung: { wetter: ["glaette", "schnee"], faktor: 2, sonst_faktor: 1 },
   },
   rd_atemnot: {
     org: "rettungsdienst", name: "Atemnot", stichwort: "RD 1", preis: 800, patient: "gelb",
@@ -1959,7 +1967,8 @@ const EINSATZARTEN = {
     org: "rettungsdienst", name: "Kreislaufprobleme bei Hitze", stichwort: "RD 1", preis: 600, patient: "gelb",
     freischaltung: { nach: "rd_krankentransport" },
     orte: ["festplatz", "sportplatz", "marktplatz"], intervall_min: 1440, ablauf_min: 30, arbeit_min: 15, ziel_eintreffen_min: 8,
-    bedingung: { wetter: ["hitze"], faktor: 2, sonst_faktor: 0.3 },
+    // Nur im Sommer, nie im Dezember (Freigabe KW 49)
+    bedingung: { wetter: ["hitze"], faktor: 2, sonst_faktor: 0.3, nur_monate: [6, 7, 8] },
     mindestens: { personen: 2, geraete: [[{ rtw_fahrzeug: 1 }]] },
     optimal: { personen: 2, geraete: [[{ waermeerhalt: 1 }], [{ tragestuhl: 1 }]] },
     text: "Eine Besucherin ist in der Sonne zusammengesackt.",

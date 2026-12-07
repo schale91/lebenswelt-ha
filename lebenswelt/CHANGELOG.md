@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.48.2
+
+- Einsatzspiel: Einsätze passen zur Jahreszeit (Freigabe KW 49). Neu in `bedingung`: `nur_monate`, außerhalb dieser Monate kommt eine Einsatzart nie (Faktor 0). Der Hitzenotfall kommt nur noch Juni bis August, vorher auch im Dezember mit Faktor 0,3. In der Heizperiode (Oktober bis März) kommen Wohnungsbrand und Rauchmelder mit Faktor 1,3, die Panne von Dezember bis Februar mit 1,5 (leere Batterien bei Frost), der Sturz bei Glätte oder Schnee mit 2. Gilt auch in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route.
+- Test in `test/gemeinsam.test.js`.
+
 ## 0.48.1
 
 - Einsatzspiel: Der Eintritt in die Freiwillige Feuerwehr ist kostenlos, samt Grundausbildung (Wunsch von Alex, 04.12.2026): `MITGLIEDSCHAFTEN.feuerwehr.eintritt` 0 statt 150. Gilt für Einwohner ohne Dienst (`org: "buerger"`) genauso wie für Polizei und Rettungsdienst aus dem Dorf; die Grundausbildung (Truppmann 1, 16 h) bleibt, ebenso Haus, Lehrgang und höchstens zwei Organisationen als Bedingung. DRK, DLRG, THW und Sportverein kosten wie bisher. Der Kauf mit Preis 0 läuft durch (`preis()` gibt 0, das Kaufbuch bucht 0 Münzen), auch in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route. `werkzeuge/pruefe-regelwerk.js` lässt einen Eintritt von 0 zu.
