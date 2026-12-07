@@ -40,6 +40,11 @@ const ROUTEN = [
   ["POST", "/api/lebenswelt/app-protokoll", { koerper: { geraet: "probe", tag: new Date().toISOString().slice(0, 10), eintraege: [{ i: "a1", z: Date.now(), a: "start", t: "Startprobe" }] }, pruefe: (j) => j.anzahl === 1 || "Eintrag nicht abgelegt" }],
   ["GET", "/api/lebenswelt/app-protokoll", { pruefe: (j) => (j.protokolle?.length === 1 && j.protokolle[0].eintraege.length === 1) || "Eintrag nicht gelesen" }],
   ["GET", "/api/lebenswelt/dokumente", { pruefe: (j) => !j.dokumente?.some((d) => d.typ === "applog") || "App-Protokoll in der allgemeinen Liste" }],
+  // Erledigt melden (ab 0.50.0): ohne Titel abgewiesen, dann neu angelegt, dieselbe Meldung noch einmal ohne zweite Aufgabe
+  ["POST", "/api/lebenswelt/erledigt", { status: 400 }],
+  ["POST", "/api/lebenswelt/erledigt", { koerper: { titel: "Startprobe erledigt", schluessel: "startprobe:1" }, pruefe: (j) => (j.ok && j.aufgabe === "neu" && j.xp_erwartet > 0) || "Meldung nicht angelegt" }],
+  ["POST", "/api/lebenswelt/erledigt", { koerper: { titel: "Startprobe erledigt", schluessel: "startprobe:1" }, pruefe: (j) => (j.ok && j.aufgabe === "schon erledigt") || "Meldung doppelt angelegt" }],
+  ["GET", "/api/lebenswelt/dokumente?typ=aufgabe", { pruefe: (j) => j.dokumente?.filter((d) => d.daten.titel === "Startprobe erledigt" && d.daten.status === "Erledigt").length === 1 || "Gemeldete Aufgabe fehlt oder doppelt" }],
 ]
 // Fehler der JS-Laufzeit im Protokoll (ein Hook, der beim Laden oder in einer Route scheitert)
 const FEHLER = /(SyntaxError|ReferenceError|TypeError|RangeError|GoError|failed to (load|execute|apply)|panic:)/i

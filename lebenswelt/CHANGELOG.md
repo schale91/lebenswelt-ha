@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.50.0
+
+- Erledigt melden (Wunsch von Alex, 07.12.2026): Neue Route `POST /api/lebenswelt/erledigt` für Claude-Sitzungen aus anderen Projekten (über `ha_manage_app` im Proxy-Modus). Body `{titel, aufwand?, energie?, bereich?, erledigt_am?, quelle?, schluessel?}`, Antwort `{ok, id, schluessel, aufgabe, xp_erwartet, hinweis}`. Nur die volle Lebenswelt (403 für die Fitness-Welt und gekoppelte Geräte).
+  - Eine offene Aufgabe mit gleichem Schlüssel oder sehr ähnlichem Titel wird abgeschlossen, sonst entsteht eine neue, erledigte Aufgabe (`quelle`, `gemeldet_von`, `xp_offen`). Dieselbe Meldung noch einmal oder eine am selben Tag schon erledigte ähnliche Aufgabe ändert nichts (`aufgabe: "schon erledigt"`).
+  - Die XP bucht die App (ab dem passenden App-Stand) einmal je Aufgabe; die Aufgabe zählt als Nachweis der Sonntagsprüfung.
+  - `xp_erwartet` rechnet mit `pb_hooks/aufgaben_xp.js`, einer Abschrift der Formel der App (`regeln.ts`, `einschaetzung.ts`) samt Tagesgrenze aus dem Spielstand; ein vitest-Test der App vergleicht beide.
+  - Anleitung für andere Sitzungen: `ERLEDIGT_MELDEN.md`. Neue Tests `test/erledigt.test.js`, Startprobe ruft die Route auf.
+
 ## 0.48.1
 
 - Einsatzspiel: Der Eintritt in die Freiwillige Feuerwehr ist kostenlos, samt Grundausbildung (Wunsch von Alex, 04.12.2026): `MITGLIEDSCHAFTEN.feuerwehr.eintritt` 0 statt 150. Gilt für Einwohner ohne Dienst (`org: "buerger"`) genauso wie für Polizei und Rettungsdienst aus dem Dorf; die Grundausbildung (Truppmann 1, 16 h) bleibt, ebenso Haus, Lehrgang und höchstens zwei Organisationen als Bedingung. DRK, DLRG, THW und Sportverein kosten wie bisher. Der Kauf mit Preis 0 läuft durch (`preis()` gibt 0, das Kaufbuch bucht 0 Münzen), auch in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route. `werkzeuge/pruefe-regelwerk.js` lässt einen Eintritt von 0 zu.

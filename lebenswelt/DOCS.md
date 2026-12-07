@@ -192,6 +192,7 @@ Die Datenbank-App liest Gmail nicht selbst. Eine Claude-Routine (Text in `docs/i
 | PATCH | `/api/lebenswelt/dokumente/{id}` | `{daten:{…}}` zusammenführen; Punkt im Schlüssel ändert verschachtelte Werte, `null` löscht |
 | DELETE | `/api/lebenswelt/dokumente/{id}` | als gelöscht markieren |
 | GET | `/api/lebenswelt/suche?q=…&typ=…&offen=1` | Suche im Titel und in der Nummer |
+| POST | `/api/lebenswelt/erledigt` | `{titel, aufwand?, energie?, bereich?, erledigt_am?, quelle?, schluessel?}` Erledigtes aus einer Claude-Sitzung melden (nur volle Lebenswelt, Anleitung `ERLEDIGT_MELDEN.md`) |
 | GET | `/api/lebenswelt/personen` | bekannte Personen |
 | GET | `/api/lebenswelt/einsatz/regelwerk` | Regelwerk des Einsatzspiels |
 | GET | `/api/lebenswelt/einsatz/stand` | bis jetzt fortgeschriebener Stand mit laufenden Einsätzen und Wetter |
