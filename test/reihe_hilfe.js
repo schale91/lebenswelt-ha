@@ -27,6 +27,8 @@ function grosslagenFrei(R, S, s, t = s.bis) {
   s.reihe = R.FREISCHALTREIHE.findIndex((x) => x.grosslage)
   for (const x of R.FREISCHALTREIHE.filter((y) => y.grosslage)) {
     s.freischalt_guthaben = 1
+    // Erst laufen, dann weiter (07.12.2026): Die vorige Großlage gilt als gelaufen
+    if (s.neueste_freigabe) s.neueste_freigabe.gelaufen = true
     S._intern.reiheWeiter(R, s, t)
     if (!s.einsatzarten[x.art]) throw new Error(x.art + " nicht frei")
   }
@@ -48,4 +50,13 @@ function mitPolizei(S, R, s, n = 1, t = s.bis) {
   return st
 }
 
-module.exports = { vorspulen, schritt, grosslagenFrei, mitPolizei }
+/**
+ * Erst laufen, dann weiter (07.12.2026): Die zuletzt freigeschaltete Einsatzart gilt als einmal gelaufen, damit Tests
+ * zur Reihe nicht für jeden Tag einen echten Einsatz brauchen. Eigene Tests dazu in reihe.test.js.
+ */
+function gelaufen(s) {
+  if (s.neueste_freigabe) s.neueste_freigabe.gelaufen = true
+  return s
+}
+
+module.exports = { vorspulen, schritt, grosslagenFrei, mitPolizei, gelaufen }

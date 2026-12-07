@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.52.0
+
+- Einsatzspiel: Erst laufen, dann weiter (Wunsch von Alex, 07.12.2026). Die nächste Einsatzart der Freischaltreihe kommt erst, wenn die neueste freigeschaltete mindestens einmal gelaufen ist, also ein Einsatz dieser Art abgeschlossen wurde (Sterne egal, verfallen zählt nicht). Gilt genauso in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route.
+  - Neu im Stand: `neueste_freigabe` (`{art, zeit, gelaufen}` oder `null`), gesetzt beim Freischalten im Tagesabschluss und beim Einlösen gemerkter Tage; `abschliessen()` setzt `gelaufen`. Startarten zählen nicht. `wartet_auf_lauf`: Einsatzart, die erst laufen muss (sonst `null`), für die App.
+  - Ein 5-Sterne-Tag schaltet dann nichts frei und wird auch nicht gemerkt; der Tag bekommt `tage[tag].wartet_auf_lauf`. Gemerkte Tage (Guthaben) werden einer nach dem anderen eingelöst, jeweils nach einem Lauf der zuletzt eingelösten Art. Großlagen gehören dazu, weil sie in der Reihe stehen.
+  - Ältere Stände: `neueste_freigabe` wird einmal aus den Tagesabschlüssen (`tage[*].freigeschaltet`) und `eingeloest` abgeleitet, gelaufen ist sie, wenn es schon einen geschafften Einsatz dieser Art gibt. Ist die neueste Art weder übernommen noch freigeschaltet, hält sie nichts auf.
+  - Neue Tests in `test/reihe.test.js`; die Testhilfe `gelaufen()` (`test/reihe_hilfe.js`) lässt die neueste Art als gelaufen gelten, wo Tests nur die Reihe prüfen.
+
 ## 0.51.0
 
 - Partnerstadt besuchen (Wunsch von Alex, 07.12.2026: „wie ich mit Papa im Spiel interagieren kann, also sein Dorf mit meinem“). Zwei neue Routen, nur lesend, für alle angemeldeten Personen des Haushalts; gekoppelte Handys (Lebenswelt Fit) wie bei den anderen Routen über den Geräteschlüssel, TrainMe-Geräte erreichen sie nicht.
