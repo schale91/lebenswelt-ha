@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.49.0
+
+- Partnerstadt besuchen (Wunsch von Alex, 07.12.2026: „wie ich mit Papa im Spiel interagieren kann, also sein Dorf mit meinem“). Zwei neue Routen, nur lesend, für alle angemeldeten Personen des Haushalts; gekoppelte Handys (Lebenswelt Fit) wie bei den anderen Routen über den Geräteschlüssel, TrainMe-Geräte erreichen sie nicht.
+  - `GET /api/lebenswelt/partnerstadt`: die anderen Personen mit Spielstand mit Vornamen, Level (aus der Summe der Skill-XP) und Einwohnerzahl (Personal plus Einzug im Bau, wie `einwohnerZahl` in der App). Erst die Personen der anderen Welt, dann wer zuletzt gespielt hat, höchstens 12.
+  - `GET /api/lebenswelt/partnerstadt/{id}`: die Stadt zum Ansehen. Stadtplan (Straßen, Gebäude, Deko, Boden, Parzellen, Viertelstufen, ohne Lager), Tiere, aus dem Einsatzspiel (`einsatzwelt/stand`, auf dem Handy `stand_geraet`) Gebäudestufen, Häuser, Einwohner (Name, Aussehen, Wohnung, Job), Fahrzeuge an der Wache, Baustellen, erschlossene Viertel. Die eigene Stadt und Unbekannte: 404.
+  - Datenschutz: Whitelist in `pb_hooks/partnerstadt.js`. Nie Aufgaben, Gewohnheiten, Vorgänge, Alex OS, Routinen, Pomodoro, Münzen und Belohnungskonto, Kalender, Paperless, Schreibtrainer, Notizen, Kraftbuch, Bewegung, Geschichten, einzelne Skills, laufende Einsätze, Ausgaben, Müllabfuhr, Lehrgänge oder Beladung. Der Name nur als Vorname.
+- Neuer Test `test/partnerstadt.test.js` mit einem vollen Spielstand und Einsatzstand voller Felder, die nicht hinausgehen dürfen; die Startprobe fragt die neuen Routen ab.
+
 ## 0.48.1
 
 - Einsatzspiel: Der Eintritt in die Freiwillige Feuerwehr ist kostenlos, samt Grundausbildung (Wunsch von Alex, 04.12.2026): `MITGLIEDSCHAFTEN.feuerwehr.eintritt` 0 statt 150. Gilt für Einwohner ohne Dienst (`org: "buerger"`) genauso wie für Polizei und Rettungsdienst aus dem Dorf; die Grundausbildung (Truppmann 1, 16 h) bleibt, ebenso Haus, Lehrgang und höchstens zwei Organisationen als Bedingung. DRK, DLRG, THW und Sportverein kosten wie bisher. Der Kauf mit Preis 0 läuft durch (`preis()` gibt 0, das Kaufbuch bucht 0 Münzen), auch in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route. `werkzeuge/pruefe-regelwerk.js` lässt einen Eintritt von 0 zu.

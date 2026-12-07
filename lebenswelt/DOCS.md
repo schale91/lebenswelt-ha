@@ -55,6 +55,8 @@ Push-Nachrichten (mit eingerichtetem `fcm_dienstkonto`): an die Familie, wenn �
 
 Routen: `GET /api/lebenswelt/familie` (Bewegung der Familie für den Buggy und die Wochenübersicht, dazu der Stand der Wünsche).
 
+**Partnerstadt (ab 0.49.0):** An der Bushaltestelle „Partnergemeinde“ in Elbe Springs besuchen sich die Personen des Haushalts gegenseitig, nur zum Ansehen. `GET /api/lebenswelt/partnerstadt` nennt die anderen Personen mit Spielstand (Vorname, Level, Einwohnerzahl; erst die andere Welt, höchstens 12), `GET /api/lebenswelt/partnerstadt/{id}` die Stadt einer Person: Stadtplan, Tiere, Gebäude, Häuser, Einwohner, Fahrzeuge und Baustellen des Einsatzspiels. Nur diese Felder (Whitelist in `pb_hooks/partnerstadt.js`), nie Aufgaben, Vorgänge, Routinen, Pomodoro, Münzen, Kalender, Paperless, Notizen, Kraftbuch, Bewegung oder Einsätze. Die eigene Stadt kommt dort nie (404).
+
 ### Lebenswelt Fit lokal auf dem Handy (ab 0.43.0)
 
 Die Android-App „Lebenswelt Fit“ bringt die Lebenswelt mit und läuft auch ohne Netz: Bewegung eintragen, Karte, Einsatzspiel. Sobald das Handy Netz hat, gleicht sie mit dieser Datenbank ab (Spielstand, Buggy auf deiner Karte, Wünsche, Freigaben, Updates der App). Dafür braucht sie keine Home-Assistant-Anmeldung, nur eine einmalige Kopplung:

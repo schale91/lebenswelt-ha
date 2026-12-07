@@ -16,6 +16,10 @@ const ROUTEN = [
   ["GET", "/api/lebenswelt/dokumente"],
   ["GET", "/api/lebenswelt/spielstand"],
   ["GET", "/api/lebenswelt/familie"],
+  // Partnerstadt (ab 0.49.0): Liste ohne Partner, fremde Stadt unbekannt (404), die eigene nie (404)
+  ["GET", "/api/lebenswelt/partnerstadt", { pruefe: (j) => Array.isArray(j.partner) || "keine Partnerliste" }],
+  ["GET", "/api/lebenswelt/partnerstadt/niemand", { status: 404 }],
+  ["GET", "/api/lebenswelt/partnerstadt/startprobe", { status: 404 }],
   ["GET", "/api/lebenswelt/fragen"],
   ["GET", "/api/lebenswelt/app-paket"],
   ["GET", "/api/lebenswelt/einsatz/regelwerk"],
