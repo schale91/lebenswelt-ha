@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.53.0
+
+- Einsatzspiel: „Beschwerde über Baulärm“ nur noch bei großen Baustellen (Erdarbeiten, Rohbau). Kleine Ausbauten wie Spinde im Gerätehaus haben nur eine kurze Anlieferung, darüber beschwert sich niemand (Frage von Alex, 08.12.2026). Gilt genauso in der Fitness-Welt.
+
 ## 0.52.0
 
 - Einsatzspiel: Erst laufen, dann weiter (Wunsch von Alex, 07.12.2026). Die nächste Einsatzart der Freischaltreihe kommt erst, wenn die neueste freigeschaltete mindestens einmal gelaufen ist, also ein Einsatz dieser Art abgeschlossen wurde (Sterne egal, verfallen zählt nicht). Gilt genauso in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route.
