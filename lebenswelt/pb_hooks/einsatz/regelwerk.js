@@ -1680,7 +1680,7 @@ const EINSATZARTEN = {
     verfallen_text: "Die Spuren sind verwischt, die Anzeige läuft gegen Unbekannt.",
   },
   p_baulaerm: {
-    org: "polizei", name: "Beschwerde über Baulärm", stichwort: "Lärm", preis: 0, harmlos: true, baustelle: true, phasen: ["erdarbeiten", "rohbau", "anlieferung"],
+    org: "polizei", name: "Beschwerde über Baulärm", stichwort: "Lärm", preis: 0, harmlos: true, baustelle: true, phasen: ["erdarbeiten", "rohbau"],
     orte: ["baustelle"], intervall_min: 720, ablauf_min: 45, arbeit_min: 8, ziel_eintreffen_min: 20,
     bedingung: { stunden: [6, 7, 20, 21], sonst_faktor: 0.15 },
     mindestens: { personen: 1 },
