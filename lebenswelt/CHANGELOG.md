@@ -10,6 +10,10 @@
   - Neu im Stand für die App: `verkauf` (`{<id>: {erloes, sperre}}`, Sperre ohne den Einsatz, den sieht die App selbst), gesetzt beim Fortschreiben, Kaufen, Einräumen und Verkaufen.
 - Neuer Test `test/verkaufen.test.js`; die Startprobe fragt die neue Route ab.
 
+## 0.53.2
+
+- Elbe Springs: Bauhof und THW-Unterkunft ziehen ans Südende der Oststraße, die Kfz-Werkstatt bekommt einen eigenen Hof; die Stadtkarte in `test/daten/elbe_karte.json` ist neu erzeugt (Orte und Sperrflächen). Das Viertel Gewerbe heißt im Text jetzt „Betriebe, Werkstatt, Bauhof und THW“. Gilt genauso in der Fitness-Welt, keine neue Route.
+
 ## 0.53.1
 
 - Einsatzspiel: Einsätze passen zur Jahreszeit (Freigabe KW 49). Neu in `bedingung`: `nur_monate`, außerhalb dieser Monate kommt eine Einsatzart nie (Faktor 0). Der Hitzenotfall kommt nur noch Juni bis August, vorher auch im Dezember mit Faktor 0,3. In der Heizperiode (Oktober bis März) kommen Wohnungsbrand und Rauchmelder mit Faktor 1,3, die Panne von Dezember bis Februar mit 1,5 (leere Batterien bei Frost), der Sturz bei Glätte oder Schnee mit 2. Gilt auch in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route.
