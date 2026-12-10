@@ -2862,7 +2862,7 @@ const REIHE_GUTHABEN_MAX = 3
  */
 const VIERTEL = {
   kirche: { name: "Kirchweg", text: "Kirche, Arztpraxis und der Deichkrug", preis: 6000, ab: 7, alt_ab: 7, orte: ["arbeit_kirche", "arbeit_arztpraxis", "arbeit_diner"] },
-  gewerbe: { name: "Gewerbe", text: "Tankstelle, Werkstatt und Bauhof", preis: 6000, ab: 7, alt_ab: 7, orte: ["arbeit_tankstelle", "werkstatt_dorf", "bauhof", "thw_unterkunft"] },
+  gewerbe: { name: "Gewerbe", text: "Betriebe, Werkstatt, Bauhof und THW", preis: 6000, ab: 7, alt_ab: 7, orte: ["arbeit_tankstelle", "werkstatt_dorf", "bauhof", "thw_unterkunft"] },
   wohnen2: { name: "Wohnviertel 2", text: "sechs weitere Wohnhäuser an der Mittelstraße", preis: 12000, ab: 8, alt_ab: 8, orte: [], wohnhaeuser: 6 },
   freizeit: { name: "Freizeit und Land", text: "Freibad, Bowlingbahn und Bauernhof", preis: 20000, ab: 24, alt_ab: 24, orte: ["arbeit_freibad", "arbeit_bowling", "arbeit_bauernhof"] },
 }
