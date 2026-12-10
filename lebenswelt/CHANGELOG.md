@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.53.1
+
+- Einsatzspiel: Einsätze passen zur Jahreszeit (Freigabe KW 49). Neu in `bedingung`: `nur_monate`, außerhalb dieser Monate kommt eine Einsatzart nie (Faktor 0). Der Hitzenotfall kommt nur noch Juni bis August, vorher auch im Dezember mit Faktor 0,3. In der Heizperiode (Oktober bis März) kommen Wohnungsbrand und Rauchmelder mit Faktor 1,3, die Panne von Dezember bis Februar mit 1,5 (leere Batterien bei Frost), der Sturz bei Glätte oder Schnee mit 2. Gilt auch in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route.
+- Test in `test/gemeinsam.test.js`.
+
 ## 0.53.0
 
 - Einsatzspiel: „Beschwerde über Baulärm“ nur noch bei großen Baustellen (Erdarbeiten, Rohbau). Kleine Ausbauten wie Spinde im Gerätehaus haben nur eine kurze Anlieferung, darüber beschwert sich niemand (Frage von Alex, 08.12.2026). Gilt genauso in der Fitness-Welt.

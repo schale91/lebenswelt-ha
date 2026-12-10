@@ -100,3 +100,22 @@ test("Kind im Auto kommt im Sommer häufiger als im Winter", () => {
   assert.equal(S._intern.bedingungFaktor(art, Date.UTC(2026, 6, 1, 10), "trocken"), 1)
   assert.equal(S._intern.bedingungFaktor(art, Date.UTC(2026, 11, 1, 10), "trocken"), 0.2)
 })
+
+test("Einsätze passen zur Jahreszeit (Freigabe KW 49)", () => {
+  const f = (id, t, w) => S._intern.bedingungFaktor(R.EINSATZARTEN[id], t, w)
+  const dez = Date.UTC(2026, 11, 7, 10)
+  const jul = Date.UTC(2026, 6, 7, 10)
+  // Hitzenotfall nie im Winter, im Sommer wie bisher
+  assert.equal(f("rd_hitze", dez, "hitze"), 0)
+  assert.equal(f("rd_hitze", dez, "nass"), 0)
+  assert.equal(f("rd_hitze", jul, "hitze"), 2)
+  assert.equal(f("rd_hitze", jul, "trocken"), 0.3)
+  // Heizperiode, Frost und Glätte
+  assert.equal(f("b_wohnung", dez, "nass"), 1.3)
+  assert.equal(f("b_wohnung", jul, "trocken"), 1)
+  assert.equal(f("rwm", dez, "nass"), 1.3)
+  assert.equal(f("ab_panne", dez, "nass"), 1.5)
+  assert.equal(f("ab_panne", jul, "trocken"), 1)
+  assert.equal(f("rd_sturz", dez, "glaette"), 2)
+  assert.equal(f("rd_sturz", dez, "nass"), 1)
+})
