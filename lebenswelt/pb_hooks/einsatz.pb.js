@@ -69,6 +69,41 @@ routerAdd("POST", "/api/lebenswelt/einsatz/kaufen", (e) => {
   })
 })
 
+// Verkaufen (Wunsch von Alex, 10.12.2026): {fahrzeug: <id>}. Gutschrift 80 % des Einkaufspreises über das Kaufbuch,
+// das Gegenstück zum Kaufen. Antwort wie beim Kaufen: {ok, erloes, name, muenzen, zeit, bekannt, stand}.
+routerAdd("POST", "/api/lebenswelt/einsatz/verkaufen", (e) => {
+  const h = require(`${__hooks}/hilfen.js`)
+  const d = require(`${__hooks}/einsatz/dienst.js`)
+  const kb = require(`${__hooks}/einsatz/kaufbuch.js`)
+  const ich = h.benutzer(e)
+  if (!ich) return e.json(401, h.KEINE_PERSON)
+  const auftrag = e.requestInfo().body || {}
+  const jetzt = Date.now()
+  return d.antworte(e, (app) => {
+    const a = d.aktuell(app, ich.id, jetzt)
+    const v = d.S.verkaufe(a.stand, String(auftrag.fahrzeug || ""), jetzt, d.regelwerkFuer(app, ich.id))
+    if (v.fehler) return [400, { fehler: v.fehler }]
+
+    let r = h.spielstandVon(app, ich.id)
+    const daten = r ? JSON.parse(toString(r.get("daten")) || "null") : null
+    // Erst nachziehen, was dieser Spielstand noch nicht kennt, dann die Gutschrift buchen
+    const vorher = kb.abgleich(daten, a.stand.ausgaben).daten
+    const b = kb.gutschrift(vorher, v.erloes, jetzt, v.buchung)
+    const stand = v.stand
+    stand.ausgaben.push(b.ausgabe)
+    d.speichere(app, ich.id, stand)
+    if (!r) {
+      r = new Record(app.findCollectionByNameOrId("spielstaende"))
+      r.set("benutzer", ich.id)
+      r.set("name", ich.anzeige || ich.name)
+    }
+    r.set("zeit", jetzt)
+    r.set("daten", b.daten)
+    app.save(r)
+    return [200, { ok: true, erloes: v.erloes, name: v.name, muenzen: b.daten.state.muenzen, zeit: jetzt, bekannt: jetzt, stand: stand }]
+  })
+})
+
 routerAdd("POST", "/api/lebenswelt/einsatz/einraeumen", (e) => {
   const h = require(`${__hooks}/hilfen.js`)
   const d = require(`${__hooks}/einsatz/dienst.js`)

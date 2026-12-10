@@ -42,4 +42,14 @@ function buche(daten, preis, jetzt, text) {
   return { daten: neu, ausgabe: { zeit: jetzt, betrag: preis, text: text } }
 }
 
-module.exports = { abgleich, buche }
+/**
+ * Gegenstück zu buche (Verkauf, Erstattung): schreibt die Münzen gut und merkt die Gutschrift als Ausgabe mit negativem
+ * Betrag. So zieht abgleich bei einem Gerät mit älterem Spielstand nichts ab, sondern rechnet die Gutschrift dazu.
+ * Gibt {daten, ausgabe} zurück; betrag ab 0, ganze Münzen.
+ */
+function gutschrift(daten, betrag, jetzt, text) {
+  const n = Math.max(0, Math.floor(Number(betrag) || 0))
+  return buche(daten, -n, jetzt, text)
+}
+
+module.exports = { abgleich, buche, gutschrift }

@@ -25,6 +25,8 @@ const ROUTEN = [
   ["GET", "/api/lebenswelt/einsatz/regelwerk"],
   ["GET", "/api/lebenswelt/einsatz/stand"],
   ["GET", "/api/lebenswelt/einsatz/protokoll"],
+  // Fahrzeug verkaufen (ab 0.54.0): ein unbekanntes Fahrzeug wird mit Grund abgewiesen
+  ["POST", "/api/lebenswelt/einsatz/verkaufen", { status: 400, koerper: { fahrzeug: "f999" }, pruefe: (j) => /kein gekauftes Fahrzeug/.test(j.fehler || "") || "Sperre fehlt" }],
   ["GET", "/api/lebenswelt/trainme"],
   // Gmail im Posteingang (ab 0.46.0): Liste, Anlegen ohne Mails (400) und XP abholen
   ["GET", "/api/lebenswelt/gmail"],

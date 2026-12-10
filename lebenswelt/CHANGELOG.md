@@ -1,5 +1,15 @@
 # Änderungen
 
+## 0.54.0
+
+- Einsatzspiel: Fahrzeug verkaufen (Wunsch von Alex, 10.12.2026). Neue Route `POST /api/lebenswelt/einsatz/verkaufen` mit `{fahrzeug: <id>}`, Antwort wie beim Kaufen `{ok, erloes, name, muenzen, zeit, bekannt, stand}`. Gilt genauso in der Fitness-Welt, die App rechnet dort mit derselben `simulation.js`.
+  - Erlös: 80 % (`VERKAUF_ANTEIL` im Regelwerk) des bezahlten Preises, abgerundet. Neu gekaufte Fahrzeuge merken ihn in `kaufpreis`; ältere: der kleinste Kauf dieses Typs im Kaufbuch, sonst der Katalogpreis. Immer höchstens der heutige Katalogpreis, deshalb bringt Verkaufen und Zurückkaufen nie Gewinn. Geschenkt (Preis 0): 0 Münzen.
+  - Gebucht über das Kaufbuch als Gegenstück zum Kauf (`kaufbuch.gutschrift`, negative Ausgabe `verkauf:fahrzeug:<id>:<typ>`), damit der Abgleich mit älteren Spielständen stimmt.
+  - Die Grundbeladung geht mit dem Fahrzeug; was davon im Lager liegt, wird mitgenommen, was auf anderen Fahrzeugen liegt, wird vom Erlös abgezogen. Zusätzlich Aufgeladenes kommt ins Lager (Pflege wandert mit), Packarbeit des Gerätewarts an dem Fahrzeug endet, die Leute bleiben in der Wache.
+  - Sperren mit Grund: kein gekauftes Fahrzeug der Wache; im Einsatz oder auf dem Rückweg (auch Aufrüsten); letztes Fahrzeug der Wache; Zugfahrzeug eines Anhängers ohne Ersatz; ohne das Fahrzeug fehlte einer übernommenen Einsatzart (oder der, die die Freischaltreihe gerade laufen sehen will) die Mindestausstattung.
+  - Neu im Stand für die App: `verkauf` (`{<id>: {erloes, sperre}}`, Sperre ohne den Einsatz, den sieht die App selbst), gesetzt beim Fortschreiben, Kaufen, Einräumen und Verkaufen.
+- Neuer Test `test/verkaufen.test.js`; die Startprobe fragt die neue Route ab.
+
 ## 0.53.2
 
 - Elbe Springs: Bauhof und THW-Unterkunft ziehen ans Südende der Oststraße, die Kfz-Werkstatt bekommt einen eigenen Hof; die Stadtkarte in `test/daten/elbe_karte.json` ist neu erzeugt (Orte und Sperrflächen). Das Viertel Gewerbe heißt im Text jetzt „Betriebe, Werkstatt, Bauhof und THW“. Gilt genauso in der Fitness-Welt, keine neue Route.
