@@ -218,6 +218,39 @@ function schrittErledigt(s, x, R) {
 function schrittFreischalten(R, s, x, t) {
   if (x.grosslage) aktiviereArt(R, s, x.art, t)
   else s.freigeschaltet.push(x.art)
+  s.neueste_freigabe = { art: x.art, zeit: t, gelaufen: false }
+}
+
+/**
+ * Erst laufen, dann weiter (Wunsch vom 07.12.2026): Die nächste Einsatzart wird erst freigeschaltet, wenn die neueste
+ * (zuletzt im Tagesabschluss oder mit einem gemerkten Tag freigeschaltete) mindestens einmal abgeschlossen wurde; die
+ * Sterne sind egal, verfallen zählt nicht. Startarten zählen nicht als Freischaltung. s.neueste_freigabe:
+ * { art, zeit, gelaufen } oder null. Ältere Stände: einmal aus den Tagesabschlüssen und eingelösten Tagen ableiten.
+ */
+function neuesteFreigabe(R, s) {
+  if (s.neueste_freigabe !== undefined) return s.neueste_freigabe
+  let beste = null
+  for (const [tag, d] of Object.entries(s.tage || {}))
+    for (const id of d.freigeschaltet || []) {
+      const zeit = tagesende(tag)
+      if (R.EINSATZARTEN[id] && (!beste || zeit >= beste.zeit)) beste = { art: id, zeit }
+    }
+  for (const x of s.eingeloest || []) if (R.EINSATZARTEN[x.id] && (!beste || x.zeit >= beste.zeit)) beste = { art: x.id, zeit: x.zeit }
+  if (beste) {
+    const st = s.einsatzarten[beste.art]
+    beste.gelaufen = Boolean((st && st.erfolgreich > 0) || (s.abgeschlossen || []).some((e) => e.art === beste.art && e.status === "abgeschlossen"))
+  }
+  s.neueste_freigabe = beste
+  return beste
+}
+
+/** Einsatzart, die erst einmal laufen muss, bevor die nächste kommt (null: nichts im Weg). */
+function wartetAufLauf(R, s) {
+  const n = neuesteFreigabe(R, s)
+  if (!n || n.gelaufen || !R.EINSATZARTEN[n.art]) return null
+  // Nicht mehr da (weder übernommen noch freigeschaltet): kann nicht laufen, hält also auch nichts auf
+  if (s.einsatzarten[n.art] === undefined && s.freigeschaltet.indexOf(n.art) < 0) return null
+  return n.art
 }
 
 /**
@@ -237,7 +270,7 @@ function reiheWeiter(R, s, t) {
       s.reihe += 1
       continue
     }
-    if (!x.art || !s.freischalt_guthaben) break
+    if (!x.art || !s.freischalt_guthaben || wartetAufLauf(R, s)) break
     s.freischalt_guthaben -= 1
     schrittFreischalten(R, s, x, t)
     s.eingeloest = (s.eingeloest || []).concat([{ id: x.art, zeit: t }]).slice(-10)
@@ -698,6 +731,7 @@ function neuerStand(R, jetzt, saat) {
     zufall: saat === undefined ? jetzt % 100000 : saat,
     einsatzarten: {},
     freigeschaltet: [],
+    neueste_freigabe: null,
     haeuser: [],
     personal: [],
     fahrzeuge: [],
@@ -1349,6 +1383,8 @@ function erstatteEinsatzarten(R, s, jetzt) {
  */
 function naechsteFreischaltung(R, s) {
   s.naechste_freischaltung = freischaltKandidaten(R, s)[0] || null
+  // Am Ende der Reihe kommt nichts mehr, dann wartet auch nichts
+  s.wartet_auf_lauf = !R.FREISCHALTREIHE || s.reihe < R.FREISCHALTREIHE.length ? wartetAufLauf(R, s) : null
   const L = R.FREISCHALTREIHE
   if (!L) return
   s.stufe = stufeVon(R, s)
@@ -2822,6 +2858,7 @@ function abschliessen(R, s, e) {
       s.zusammenarbeit = (s.zusammenarbeit || []).concat([{ id: e.id, sterne: e.bewertung.zusammenarbeit.sterne }]).slice(-20)
     }
     e.status = "abgeschlossen"
+    if (s.neueste_freigabe && s.neueste_freigabe.art === e.art) s.neueste_freigabe.gelaufen = true
     for (const x of e.plan.personen) {
       const p = s.personal.find((q) => q.id === x.id)
       if (p) p.einsaetze = (p.einsaetze || 0) + 1
@@ -2905,6 +2942,9 @@ function tagesabschluss(R, s, tag) {
       // Vor dem Meilenstein: Der gute Tag verfällt nicht, er wird gemerkt und eingelöst, sobald das Gebäude steht
       s.freischalt_guthaben = Math.min(R.REIHE_GUTHABEN_MAX || 3, (s.freischalt_guthaben || 0) + 1)
       d.gemerkt = true
+    } else if (x && wartetAufLauf(R, s)) {
+      // Erst laufen, dann weiter: Der Tag schaltet nichts frei, gemerkt wird er auch nicht
+      d.wartet_auf_lauf = wartetAufLauf(R, s)
     } else if (x) {
       schrittFreischalten(R, s, x, t)
       d.freigeschaltet.push(x.art)
@@ -4495,5 +4535,5 @@ module.exports = {
   muellautoPunkt,
   pegelReicht,
   // für Tests
-  _intern: { austrittSperre, austreten, imEinsatzGebunden, stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
+  _intern: { austrittSperre, austreten, imEinsatzGebunden, stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, neuesteFreigabe, wartetAufLauf, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
 }

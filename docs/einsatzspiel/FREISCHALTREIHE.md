@@ -7,12 +7,13 @@ Seit Add-on 0.46.7 gibt es im Einsatzspiel kein Level mehr als Sperre. Alles hä
 ## Regeln
 
 - **Ein 5-Sterne-Tag** (Tagesdurchschnitt ab 4,9, verfallene Einsätze zählen mit 0) schaltet um Mitternacht den **nächsten Schritt** der Reihe frei. Danach wird die Einsatzart wie bisher kostenlos übernommen.
+- **Erst laufen, dann weiter** (Wunsch von Alex, 07.12.2026, ab 0.52.0): Die nächste Einsatzart kommt erst, wenn die zuletzt freigeschaltete mindestens einmal gelaufen ist (ein Einsatz dieser Art abgeschlossen, Sterne egal; verfallen zählt nicht). Bis dahin schaltet ein 5-Sterne-Tag nichts frei und wird nicht gemerkt. Man kann die Art jederzeit selbst auslösen (Einsatzübersicht, Kachel, „Jetzt auslösen“). Startarten zählen nicht als Freischaltung, Großlagen schon.
 - **Meilensteine** sind Pflicht, um weiterzukommen. Drei Arten:
   - **Gebäude** (Bauhof, Werkstatt, Rettungswache, DRK-Unterkunft, DLRG-Wachstation, THW-Unterkunft, Polizeistation, außerdem Wertstoffhof, Deponie und Sportplatz für Einsätze, die sie brauchen), bei Diensten mit Personal zusammen mit so vielen Kräften dort.
   - **Einsatzkräfte** („Feuerwehr: 9 Einsatzkräfte“): so viele Mitglieder des Dienstes (auch mit zweiter Mitgliedschaft). Für die Feuerwehr heißt das Wohnhäuser bzw. Einliegerwohnungen, für Polizei, Werkstatt, Bauhof und Rettungsdienst Personal einstellen, für DRK, DLRG und THW Bewohner treten bei. Maßstab ist `mindestens.personen` der folgenden Einsätze und ihrer Folgeeinsätze: Ohne eigene Leute käme nur die Hilfe von außen mit höchstens 3 Sternen, ein Schnitt von 4,9 wäre so nicht möglich.
   - **Viertel erschließen** (Wunsch von Alex vom 17.11.2026, „blockausbau ... die müssen pflicht sein“): Kirchweg vor dem Aufzug-Einsatz (Arztpraxis), Gewerbe vor Bauhof und Werkstatt (dort stehen sie), Wohnviertel 2 vor 20 Feuerwehrleuten (im ersten Wohnviertel ist Platz für 9 Häuser, mit Einliegerwohnung 18 Bewohner). Freizeit und Land hängt an keinem Einsatz und ist deshalb kein Meilenstein, man kann es ab Stufe 24 freiwillig erschließen; Kirchweg und Gewerbe ab Stufe 7, Wohnviertel 2 ab 8 auch vor ihrem Meilenstein. Preise wie die Ringe der Gebiete im Nebel: Kirchweg und Gewerbe 300, Wohnviertel 2 600, Freizeit 1000 Münzen. In noch nicht erschlossenen Vierteln entsteht kein Einsatz und wird nichts gebaut. Der Hafen ist von Anfang an da.
 - Ein Meilenstein ist erledigt, sobald alles da ist; das prüft die Simulation bei jedem Fortschreiben, beim Kauf und bei der Fertigstellung einer Baustelle (auch beim Einzug in ein neues Haus).
-- **Guthaben:** Ein 5-Sterne-Tag vor einem offenen Meilenstein verfällt nicht, er wird gemerkt (höchstens 3, `REIHE_GUTHABEN_MAX`) und eingelöst, sobald das Gebäude fertig ist: Die nächsten Einsätze werden sofort freigeschaltet, bis zum nächsten Meilenstein.
+- **Guthaben:** Ein 5-Sterne-Tag vor einem offenen Meilenstein verfällt nicht, er wird gemerkt (höchstens 3, `REIHE_GUTHABEN_MAX`) und eingelöst, sobald das Gebäude fertig ist: Die nächste Einsatzart wird sofort freigeschaltet, jede weitere nach einem Lauf der vorigen, bis zum nächsten Meilenstein.
 - **Nichts wird übersprungen.** Was schon freigeschaltet oder aktiv ist (auch aus älteren Ständen), zählt als erledigt; der Zeiger steht auf dem ersten offenen Schritt.
 - **Organisationen** gibt es erst, wenn die Reihe ihren Meilenstein erreicht hat. Dann sind sie mit der Grundversorgung von außen da (RTW der Nachbarwache, Abschleppdienst aus der Stadt) und ihr Gebäude ist im Shop zu kaufen. Ein Gebäude, das ein älterer Stand schon gebaut hat, bleibt nutzbar und zählt als erledigter Meilenstein.
 - **Großlagen** stehen am Ende der Reihe, je eine pro 5-Sterne-Tag. Das Freischalten aktiviert sie (sie werden nicht gekauft). Dann sind alle Dienste da. Der Bombenfund hängt weiter an Baustellen und kommt ab Stufe 30. Baustellen- und Folgeeinsätze stehen nicht in der Reihe.
@@ -48,6 +49,8 @@ Bewusst **am echten Level** bleibt nur die Wirtschaft der Stadt: die Höchstzahl
 - `s.viertel`: erschlossene Viertel
 - `s.eingeloest`: die letzten eingelösten Guthaben-Tage `{id, zeit}`
 - je Tag `tage[tag].gemerkt = true`, wenn der Tag als Guthaben gemerkt wurde
+- `s.neueste_freigabe`: `{art, zeit, gelaufen}` der zuletzt freigeschalteten Einsatzart oder `null` (ältere Stände: einmal aus `tage[*].freigeschaltet` und `eingeloest` abgeleitet)
+- `s.wartet_auf_lauf`: Einsatzart, die erst einmal laufen muss, bevor die nächste kommt, sonst `null`; je Tag `tage[tag].wartet_auf_lauf`, wenn ein 5-Sterne-Tag deshalb nichts freigeschaltet hat
 
 ## Die Reihe
 
