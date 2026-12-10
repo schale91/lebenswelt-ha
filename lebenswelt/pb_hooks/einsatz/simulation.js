@@ -3082,6 +3082,7 @@ function fortschreiben(stand, bis, umwelt, R) {
   // Gerätewart (30.11.2026): Gibt es einen und noch kein Feld (älterer Stand, Job vor dieser Version), schaut er gleich nach
   if (!s.geraetewart) gwAnstossen(R, s)
   gleichzeitigUebernehmen(R, s)
+  verkaufFelder(R, s)
   if (bis <= s.bis) return s
   const roh = umwelt || ((t) => wetterBei(null, t))
   const wetter = (t) => wetterGestreut(s, roh(t), t)
@@ -3162,6 +3163,7 @@ function fortschreiben(stand, bis, umwelt, R) {
   s.bis = bis
   reiheWeiter(R, s, bis)
   naechsteFreischaltung(R, s)
+  verkaufFelder(R, s)
   return s
 }
 
@@ -4131,7 +4133,8 @@ function kaufe(stand, auftrag, jetzt, R) {
     if (f.stellplatz && stellplaetzeBelegt(R, s, f.org) + f.stellplatz > plaetze) return fehler("Kein freier Stellplatz. Erst das Gebäude ausbauen.")
     roh = f.preis
     s.zaehler += 1
-    s.fahrzeuge.push({ id: "f" + s.zaehler, typ: id, beladung: Object.assign({}, f.grundbeladung), belegt_bis: 0 })
+    // Bezahlter Preis, Grundlage beim Verkaufen (10.12.2026)
+    s.fahrzeuge.push({ id: "f" + s.zaehler, typ: id, beladung: Object.assign({}, f.grundbeladung), belegt_bis: 0, kaufpreis: preis(R, f.preis) })
   } else if (art === "gebaeude") {
     const stufen = R.GEBAEUDE[id]
     if (!stufen) return fehler("Unbekanntes Gebäude.")
@@ -4251,6 +4254,7 @@ function kaufe(stand, auftrag, jetzt, R) {
   naechsteFreischaltung(R, s)
   // Neues Gerät, Fahrzeug, Lehrgang, Einsatzart: Der Gerätewart schaut gleich nach
   gwAnstossen(R, s)
+  verkaufFelder(R, s)
   return buchung ? { stand: s, preis: preis(R, roh), buchung } : { stand: s, preis: preis(R, roh) }
 }
 
@@ -4319,6 +4323,7 @@ function einraeumen(stand, auftrag, R) {
     else f.automatisch = false
     gwAbbrechen(s, [f.id], [])
     gwAnstossen(R, s)
+    verkaufFelder(R, s)
     return { stand: s }
   }
   const g = R.GERAETE[auftrag.geraet]
@@ -4341,6 +4346,7 @@ function einraeumen(stand, auftrag, R) {
     gwAbbrechen(s, [f.id], [])
     gwAnstossen(R, s)
   }
+  verkaufFelder(R, s)
   return { stand: s }
 }
 
@@ -4383,6 +4389,147 @@ function fahrzeugSperre(R, s, id, t) {
   if (f.fahrer && R.LEHRGAENGE[f.fahrer] && !s.personal.some((p) => istMitglied(p, f.org) && hatLehrgang(p, f.fahrer, t))) return "Niemand darf es fahren: Es fehlt der Lehrgang " + R.LEHRGAENGE[f.fahrer].name + "."
   if (f.voraussetzung_fahrzeug && !s.fahrzeuge.some((x) => f.voraussetzung_fahrzeug.indexOf(x.typ) >= 0)) return "Braucht ein Zugfahrzeug."
   return null
+}
+
+// ---------- Fahrzeug verkaufen (Wunsch von Alex, 10.12.2026) ----------
+//
+// Ein gekauftes Fahrzeug lässt sich für einen Anteil des Einkaufspreises (R.VERKAUF_ANTEIL, 80 %) wieder verkaufen.
+// Grundlage ist der bezahlte Preis (f.kaufpreis seit dieser Version; ältere Fahrzeuge: der kleinste Kauf dieses Typs im
+// Kaufbuch, sonst der Katalogpreis), höchstens der heutige Katalogpreis. So bringt Verkaufen und Zurückkaufen nie Gewinn.
+// Die Grundbeladung gehört zum Fahrzeug und geht mit; was davon im Lager liegt, wird mitgenommen, was auf anderen
+// Fahrzeugen liegt, wird vom Erlös abgezogen. Zusätzlich Aufgeladenes kommt ins Lager, die Leute bleiben in der Wache.
+
+const VERKAUF_ANTEIL_STANDARD = 0.8
+
+/** Bezahlter Preis eines Fahrzeugs, höchstens der heutige Katalogpreis. Geschenkte Fahrzeuge (Preis 0): 0. */
+function verkaufBasis(R, s, f) {
+  const T = R.FAHRZEUGE[f.typ]
+  const katalog = preis(R, T.preis)
+  let bezahlt = katalog
+  if (typeof f.kaufpreis === "number") bezahlt = f.kaufpreis
+  else {
+    const kaeufe = (s.ausgaben || []).filter((a) => a.text === "fahrzeug:" + f.typ && a.betrag > 0).map((a) => a.betrag)
+    if (kaeufe.length) bezahlt = Math.min.apply(null, kaeufe)
+  }
+  return Math.max(0, Math.min(bezahlt, katalog))
+}
+
+/**
+ * Wendet den Verkauf auf s an (ohne Prüfung): Fahrzeug weg, Zusätzliches ins Lager, fehlende Grundbeladung aus dem Lager
+ * zurück. Gibt den Abzug in Münzen für Grundbeladung zurück, die auf anderen Fahrzeugen liegt.
+ */
+function verkaufAnwenden(R, s, f, t) {
+  const T = R.FAHRZEUGE[f.typ]
+  const org = T.org
+  const grund = T.grundbeladung || {}
+  if (!s.lager[org]) s.lager[org] = {}
+  const lager = s.lager[org]
+  let abzug = 0
+  const ids = Object.keys(Object.assign({}, grund, f.beladung || {}))
+  for (const g of ids) {
+    const da = (f.beladung && f.beladung[g]) || 0
+    const soll = grund[g] || 0
+    if (da > soll) {
+      const extra = da - soll
+      lager[g] = (lager[g] || 0) + extra
+      pflegeUmhaengen(s, f.id, "lager:" + org, g, Math.min(extra, inPflege(s, f.id, g, t)), t)
+    } else if (da < soll) {
+      const aus = Math.min(soll - da, lager[g] || 0)
+      if (aus > 0) lager[g] -= aus
+      const fehlt = soll - da - aus
+      if (fehlt > 0 && R.GERAETE[g]) abzug += preis(R, R.GERAETE[g].preis) * fehlt
+    }
+  }
+  s.pflege = (s.pflege || []).filter((p) => p.wo !== f.id)
+  s.fahrzeuge = s.fahrzeuge.filter((x) => x.id !== f.id)
+  gwAbbrechen(s, [f.id], [])
+  return abzug
+}
+
+/** Flache Kopie für eine Probe: nur was verkaufAnwenden ändert, wird tief kopiert (der Stand kann groß sein). */
+function verkaufProbe(s) {
+  return Object.assign({}, s, { lager: kopie(s.lager || {}), pflege: kopie(s.pflege || []), fahrzeuge: kopie(s.fahrzeuge || []), geraetewart: s.geraetewart ? kopie(s.geraetewart) : s.geraetewart })
+}
+
+/** Alles, was eine Organisation hat: Geräte im Lager und auf den Fahrzeugen, dazu die Merkmale der Fahrzeuge. */
+function orgBestand(R, s, org) {
+  const fz = s.fahrzeuge.filter((f) => R.FAHRZEUGE[f.typ] && R.FAHRZEUGE[f.typ].org === org)
+  const b = addiere({}, (s.lager && s.lager[org]) || {})
+  for (const f of fz) addiere(b, f.beladung || {})
+  return addiere(b, merkmale(R, fz))
+}
+
+/** Erlös in Münzen (abgerundet) für ein Fahrzeug der Wache; ohne Prüfung der Sperren. */
+function verkaufErloes(R, s, id, t) {
+  const f = s.fahrzeuge.find((x) => x.id === id)
+  if (!f || !R.FAHRZEUGE[f.typ]) return 0
+  const anteil = typeof R.VERKAUF_ANTEIL === "number" ? R.VERKAUF_ANTEIL : VERKAUF_ANTEIL_STANDARD
+  const probe = verkaufProbe(s)
+  const abzug = verkaufAnwenden(R, probe, probe.fahrzeuge.find((x) => x.id === id), t || 0)
+  return Math.max(0, Math.floor(verkaufBasis(R, s, f) * anteil) - abzug)
+}
+
+/**
+ * Warum ein Fahrzeug nicht verkauft werden kann, oder null. mitZeit: auch prüfen, ob es gerade im Einsatz oder auf dem
+ * Rückweg ist (ohne: nur, was nicht an der Uhr hängt; die App sieht den Einsatz selbst).
+ */
+function verkaufSperre(R, s, id, t, mitZeit) {
+  const f = s.fahrzeuge.find((x) => x.id === id)
+  const T = f && R.FAHRZEUGE[f.typ]
+  if (!f || !T || !(T.preis > 0)) return "Das ist kein gekauftes Fahrzeug der Wache."
+  if (mitZeit && ((f.belegt_bis || 0) > t || (s.laufend || []).some((e) => e.plan && (e.plan.fahrzeuge || []).indexOf(id) >= 0)))
+    return "Das Fahrzeug ist gerade im Einsatz oder auf dem Rückweg. Danach geht es."
+  const andere = s.fahrzeuge.filter((x) => x.id !== id && R.FAHRZEUGE[x.typ] && R.FAHRZEUGE[x.typ].org === T.org)
+  if (!andere.length) return "Das ist das letzte Fahrzeug der Wache. Erst ein anderes kaufen."
+  for (const x of andere) {
+    const X = R.FAHRZEUGE[x.typ]
+    const zug = X.voraussetzung_fahrzeug
+    if (zug && zug.indexOf(f.typ) >= 0 && !s.fahrzeuge.some((y) => y.id !== id && zug.indexOf(y.typ) >= 0)) return X.name + " braucht es als Zugfahrzeug."
+  }
+  // Mindestausstattung: Was heute ausrücken kann (übernommene Einsatzarten und die, die die Reihe gerade laufen sehen will),
+  // muss es nach dem Verkauf auch noch können
+  const arten = Object.keys(s.einsatzarten || {})
+  const wartet = wartetAufLauf(R, s)
+  if (wartet && arten.indexOf(wartet) < 0) arten.push(wartet)
+  const nach = verkaufProbe(s)
+  verkaufAnwenden(R, nach, nach.fahrzeuge.find((x) => x.id === id), t || 0)
+  const vorher = orgBestand(R, s, T.org)
+  const danach = orgBestand(R, nach, T.org)
+  for (const art of arten) {
+    const a = R.EINSATZARTEN[art]
+    if (!a || (a.org || "feuerwehr") !== T.org || !a.mindestens) continue
+    const gruppen = a.mindestens.geraete || []
+    if (fehlendeGruppen(gruppen, vorher).length) continue
+    const fehlt = fehlendeGruppen(gruppen, danach)
+    if (fehlt.length) return "Ohne das Fahrzeug fehlt für „" + a.name + "“ die Mindestausstattung: " + gruppenText(R, fehlt[0]) + "."
+  }
+  return null
+}
+
+/** Für die App: je Fahrzeug Erlös und Sperre (ohne Einsatz, den sieht die App selbst). s.verkauf = {id: {erloes, sperre}}. */
+function verkaufFelder(R, s) {
+  const v = {}
+  for (const f of s.fahrzeuge || []) {
+    if (!R.FAHRZEUGE[f.typ]) continue
+    v[f.id] = { erloes: verkaufErloes(R, s, f.id, s.bis), sperre: verkaufSperre(R, s, f.id, s.bis, false) }
+  }
+  s.verkauf = v
+}
+
+/**
+ * Fahrzeug verkaufen. Gibt {stand, erloes, name, buchung} oder {fehler} zurück; der Stand wird nicht verändert, wenn es
+ * nicht geht. Die Gutschrift bucht der Aufrufer im Kaufbuch (negative Ausgabe mit dem Text buchung).
+ */
+function verkaufe(stand, id, jetzt, R) {
+  const s = kopie(stand)
+  const sperre = verkaufSperre(R, s, id, jetzt, true)
+  if (sperre) return { fehler: sperre }
+  const f = s.fahrzeuge.find((x) => x.id === id)
+  const erloes = verkaufErloes(R, s, id, jetzt)
+  verkaufAnwenden(R, s, f, jetzt)
+  gwAnstossen(R, s)
+  verkaufFelder(R, s)
+  return { stand: s, erloes, name: R.FAHRZEUGE[f.typ].name, buchung: "verkauf:fahrzeug:" + f.id + ":" + f.typ }
 }
 
 // ---------- Elbe Springs ----------
@@ -4508,6 +4655,9 @@ module.exports = {
   gebietFrei,
   gebietRing,
   verabschiede,
+  verkaufe,
+  verkaufSperre,
+  verkaufErloes,
   fahrzeugSperre,
   fahrzeugeDurchEinsatz,
   ortName,
@@ -4535,5 +4685,5 @@ module.exports = {
   muellautoPunkt,
   pegelReicht,
   // für Tests
-  _intern: { austrittSperre, austreten, imEinsatzGebunden, stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, neuesteFreigabe, wartetAufLauf, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
+  _intern: { verkaufBasis, verkaufFelder, austrittSperre, austreten, imEinsatzGebunden, stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, neuesteFreigabe, wartetAufLauf, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
 }

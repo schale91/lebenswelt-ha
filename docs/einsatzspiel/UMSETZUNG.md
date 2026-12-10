@@ -131,6 +131,7 @@ Wichtige Eigenschaften, die Tests absichern müssen:
 | GET | `/api/lebenswelt/einsatz/stand` | fortschreiben bis jetzt, dann Stand, laufende Einsätze, Wetter, `jetzt` |
 | GET | `/api/lebenswelt/einsatz/protokoll?seit=…` | abgeschlossene Einsätze |
 | POST | `/api/lebenswelt/einsatz/kaufen` | `{art: "einsatzart"\|"bauplatz"\|"haus_ausbau"\|"alarmierung"\|"lehrgang"\|"psa"\|"geraet"\|"fahrzeug"\|"gebaeude"\|"ausbau"\|"neubaugebiet", id, ziel?, anzahl?}` |
+| POST | `/api/lebenswelt/einsatz/verkaufen` | `{fahrzeug}`: Fahrzeug für 80 % des bezahlten Preises verkaufen (Gutschrift über das Kaufbuch) |
 | POST | `/api/lebenswelt/einsatz/einraeumen` | Gerät zwischen Lager und Fahrzeug bewegen (Slots prüfen) |
 | POST | `/api/lebenswelt/einsatz/personal` | Name und Anrede setzen, Funktion bevorzugen |
 

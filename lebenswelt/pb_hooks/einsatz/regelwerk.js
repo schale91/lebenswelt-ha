@@ -19,6 +19,8 @@ const VERSION = 2
 // Entscheidung 13.10.2026: ein normaler Tag bringt etwa 30 Münzen; mit 0,05 kostet alles zusammen rund 60 000 (etwa fünf Jahre)
 const PREISFAKTOR = 0.05 // spielwert
 const PREIS_MINIMUM = 10 // spielwert: nichts kostet weniger (außer Kostenlosem)
+// Wunsch von Alex (10.12.2026): Ein gekauftes Fahrzeug lässt sich für 80 % des Einkaufspreises wieder verkaufen
+const VERKAUF_ANTEIL = 0.8 // spielwert
 
 // Wunsch von Alex (16.11.2026): Einsatzarten kosten keine Münzen. Ein 5-Sterne-Tag schaltet die nächste frei, dann wird
 // sie kostenlos übernommen. Der `preis` einer Einsatzart bleibt nur als Reihenfolge der Freischaltung.
@@ -2992,6 +2994,7 @@ module.exports = {
   VERSION,
   PREISFAKTOR,
   PREIS_MINIMUM,
+  VERKAUF_ANTEIL,
   EINSATZARTEN_KOSTENLOS,
   QUELLEN,
   METER_JE_EINHEIT,

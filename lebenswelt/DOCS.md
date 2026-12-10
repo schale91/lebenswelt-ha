@@ -200,6 +200,7 @@ Die Datenbank-App liest Gmail nicht selbst. Eine Claude-Routine (Text in `docs/i
 | GET | `/api/lebenswelt/einsatz/stand` | bis jetzt fortgeschriebener Stand mit laufenden Einsätzen und Wetter |
 | GET | `/api/lebenswelt/einsatz/protokoll?seit=…` | abgeschlossene Einsätze mit Sternen und Abzügen |
 | POST | `/api/lebenswelt/einsatz/kaufen` | `{art, id, ziel?, anzahl?, stufe?, org?, bewohner?}`; bucht Münzen im Spielstand ab. `art` auch `mitgliedschaft` (Feuerwehr für Polizei im Dorf, Sportverein); `bewohner: {org, beruf, arbeitgeber}` beim Bauplatz |
+| POST | `/api/lebenswelt/einsatz/verkaufen` | `{fahrzeug}`; verkauft ein Fahrzeug der Wache für 80 % des bezahlten Preises (höchstens Katalogpreis) und schreibt die Münzen im Spielstand gut. Gesperrt im Einsatz, beim letzten Fahrzeug, als Zugfahrzeug eines Anhängers und wenn sonst die Mindestausstattung fehlt |
 | POST | `/api/lebenswelt/einsatz/einraeumen` | `{fahrzeug, geraet, anzahl, richtung: "ein"\|"aus"}` |
 | POST | `/api/lebenswelt/einsatz/personal` | `{ziel, name?, anrede?}` |
 | GET | `/api/lebenswelt/muell` | Müllabfuhr: Termine mit Tonnen und Müllautos, Serie, Deponie, Farben der Abfallarten |

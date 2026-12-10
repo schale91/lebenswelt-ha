@@ -1,5 +1,15 @@
 # Änderungen
 
+## 0.54.0
+
+- Einsatzspiel: Fahrzeug verkaufen (Wunsch von Alex, 10.12.2026). Neue Route `POST /api/lebenswelt/einsatz/verkaufen` mit `{fahrzeug: <id>}`, Antwort wie beim Kaufen `{ok, erloes, name, muenzen, zeit, bekannt, stand}`. Gilt genauso in der Fitness-Welt, die App rechnet dort mit derselben `simulation.js`.
+  - Erlös: 80 % (`VERKAUF_ANTEIL` im Regelwerk) des bezahlten Preises, abgerundet. Neu gekaufte Fahrzeuge merken ihn in `kaufpreis`; ältere: der kleinste Kauf dieses Typs im Kaufbuch, sonst der Katalogpreis. Immer höchstens der heutige Katalogpreis, deshalb bringt Verkaufen und Zurückkaufen nie Gewinn. Geschenkt (Preis 0): 0 Münzen.
+  - Gebucht über das Kaufbuch als Gegenstück zum Kauf (`kaufbuch.gutschrift`, negative Ausgabe `verkauf:fahrzeug:<id>:<typ>`), damit der Abgleich mit älteren Spielständen stimmt.
+  - Die Grundbeladung geht mit dem Fahrzeug; was davon im Lager liegt, wird mitgenommen, was auf anderen Fahrzeugen liegt, wird vom Erlös abgezogen. Zusätzlich Aufgeladenes kommt ins Lager (Pflege wandert mit), Packarbeit des Gerätewarts an dem Fahrzeug endet, die Leute bleiben in der Wache.
+  - Sperren mit Grund: kein gekauftes Fahrzeug der Wache; im Einsatz oder auf dem Rückweg (auch Aufrüsten); letztes Fahrzeug der Wache; Zugfahrzeug eines Anhängers ohne Ersatz; ohne das Fahrzeug fehlte einer übernommenen Einsatzart (oder der, die die Freischaltreihe gerade laufen sehen will) die Mindestausstattung.
+  - Neu im Stand für die App: `verkauf` (`{<id>: {erloes, sperre}}`, Sperre ohne den Einsatz, den sieht die App selbst), gesetzt beim Fortschreiben, Kaufen, Einräumen und Verkaufen.
+- Neuer Test `test/verkaufen.test.js`; die Startprobe fragt die neue Route ab.
+
 ## 0.53.1
 
 - Einsatzspiel: Einsätze passen zur Jahreszeit (Freigabe KW 49). Neu in `bedingung`: `nur_monate`, außerhalb dieser Monate kommt eine Einsatzart nie (Faktor 0). Der Hitzenotfall kommt nur noch Juni bis August, vorher auch im Dezember mit Faktor 0,3. In der Heizperiode (Oktober bis März) kommen Wohnungsbrand und Rauchmelder mit Faktor 1,3, die Panne von Dezember bis Februar mit 1,5 (leere Batterien bei Frost), der Sturz bei Glätte oder Schnee mit 2. Gilt auch in der Fitness-Welt, weil das Handy mit denselben Dateien rechnet; keine neue Route.
