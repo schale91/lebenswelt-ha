@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.59.0
+
+- Spielstand: optimistische Sperre gegen das Überschreiben durch ein zweites Gerät. `PUT /api/lebenswelt/spielstand` nimmt zusätzlich `basis` an, die `zeit` des Serverstands, auf dem die App aufbaut (0 ohne Serverstand). Passt sie nicht zum gespeicherten Stand, antwortet der Server mit 409 und `{zeit, daten, konflikt: "basis"}`; die App übernimmt diesen Stand. Mit passender `basis` wird gespeichert, die gespeicherte Zeit steigt dabei immer (`max(zeit, alt + 1)`), auch wenn die Uhr des Geräts nachgeht. Antwort 200 ist jetzt `{zeit}` mit der gespeicherten Zeit. Ohne `basis` (ältere Apps) gilt die bisherige Regel nach `zeit`. Das Kaufbuch zieht weiter nach (409 mit `nachgezogen`). Regeln in `pb_hooks/spielstand.js`, Test `test/spielstand.test.js`.
+- Einsatzspiel: Kaufen, Verkaufen und Neustart antworten zusätzlich mit `spielstandZeit {vorher, neu}`, wenn sie den Spielstand geschrieben haben. Die App zieht damit ihre Basis nach, damit ihr nächstes Speichern nicht am eigenen Kauf scheitert. In der Fitness-Welt auf dem Handy rechnet `lokal.ts` ohne Serverspielstand, dort braucht es das Feld nicht.
+
 ## 0.54.0
 
 - Einsatzspiel: Fahrzeug verkaufen (Wunsch von Alex, 10.12.2026). Neue Route `POST /api/lebenswelt/einsatz/verkaufen` mit `{fahrzeug: <id>}`, Antwort wie beim Kaufen `{ok, erloes, name, muenzen, zeit, bekannt, stand}`. Gilt genauso in der Fitness-Welt, die App rechnet dort mit derselben `simulation.js`.

@@ -35,6 +35,9 @@ routerAdd("GET", "/api/lebenswelt/einsatz/protokoll", (e) => {
 })
 
 // Kaufen: Stand fortschreiben, Kauf prüfen, Münzen im Spielstand abbuchen und im Kaufbuch vermerken.
+// spielstandZeit {vorher, neu} (ab 0.59.0, auch bei Verkaufen und Neustart, wenn der Spielstand geschrieben wurde): Zeit
+// des Spielstands vor und nach der Buchung. Baute die App auf `vorher` auf, gilt `neu` als ihre nächste `basis` beim
+// Speichern (optimistische Sperre, spielstand.js), denn sie zieht dieselbe Buchung selbst ab.
 routerAdd("POST", "/api/lebenswelt/einsatz/kaufen", (e) => {
   const h = require(`${__hooks}/hilfen.js`)
   const d = require(`${__hooks}/einsatz/dienst.js`)
@@ -62,10 +65,11 @@ routerAdd("POST", "/api/lebenswelt/einsatz/kaufen", (e) => {
       r.set("benutzer", ich.id)
       r.set("name", ich.anzeige || ich.name)
     }
+    const spielstandZeit = { vorher: r.getInt("zeit"), neu: jetzt }
     r.set("zeit", jetzt)
     r.set("daten", b.daten)
     app.save(r)
-    return [200, { ok: true, preis: k.preis, muenzen: b.daten.state.muenzen, zeit: jetzt, bekannt: jetzt, stand: stand }]
+    return [200, { ok: true, preis: k.preis, muenzen: b.daten.state.muenzen, zeit: jetzt, bekannt: jetzt, stand: stand, spielstandZeit: spielstandZeit }]
   })
 })
 
@@ -97,10 +101,11 @@ routerAdd("POST", "/api/lebenswelt/einsatz/verkaufen", (e) => {
       r.set("benutzer", ich.id)
       r.set("name", ich.anzeige || ich.name)
     }
+    const spielstandZeit = { vorher: r.getInt("zeit"), neu: jetzt }
     r.set("zeit", jetzt)
     r.set("daten", b.daten)
     app.save(r)
-    return [200, { ok: true, erloes: v.erloes, name: v.name, muenzen: b.daten.state.muenzen, zeit: jetzt, bekannt: jetzt, stand: stand }]
+    return [200, { ok: true, erloes: v.erloes, name: v.name, muenzen: b.daten.state.muenzen, zeit: jetzt, bekannt: jetzt, stand: stand, spielstandZeit: spielstandZeit }]
   })
 })
 
@@ -228,13 +233,15 @@ routerAdd("POST", "/api/lebenswelt/einsatz/neustart", (e) => {
     // Gutschrift und alles, was dieser Spielstand noch nicht kennt, über das Kaufbuch verrechnen
     const ab = kb.abgleich(daten, n.stand.ausgaben)
     d.speichere(app, ich.id, n.stand)
+    let spielstandZeit
     if (r && ab.nachgezogen) {
+      spielstandZeit = { vorher: r.getInt("zeit"), neu: jetzt }
       r.set("zeit", jetzt)
       r.set("daten", ab.daten)
       app.save(r)
     }
     const st = ab.daten && ab.daten.state
-    return [200, { ok: true, erstattung: n.erstattung, muenzen: st ? st.muenzen : null, bekannt: st ? st.einsatzAusgabenBekannt || jetzt : jetzt, zeit: jetzt, stand: n.stand }]
+    return [200, { ok: true, erstattung: n.erstattung, muenzen: st ? st.muenzen : null, bekannt: st ? st.einsatzAusgabenBekannt || jetzt : jetzt, zeit: jetzt, stand: n.stand, spielstandZeit: spielstandZeit }]
   })
 })
 

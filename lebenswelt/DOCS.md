@@ -188,7 +188,7 @@ Die Datenbank-App liest Gmail nicht selbst. Eine Claude-Routine (Text in `docs/i
 | GET | `/api/lebenswelt/familie` | Bewegung der letzten 14 Tage aus der Fitness-Welt (alle Personen) und Stand der Wünsche |
 | GET | `/api/lebenswelt/schiffe` | Schiffe auf der Elbe (AIS), Lage relativ zum Zuhause |
 | GET | `/api/lebenswelt/spielstand` | Spielstand der Person |
-| PUT | `/api/lebenswelt/spielstand` | Spielstand speichern (`{zeit, daten}`), 409 wenn der gespeicherte neuer ist |
+| PUT | `/api/lebenswelt/spielstand` | Spielstand speichern (`{zeit, daten, basis?}`). Mit `basis` (Zeit des Serverstands, auf dem die App aufbaut) 409, wenn inzwischen ein anderer Stand gespeichert wurde; ohne `basis` 409, wenn der gespeicherte neuer ist. 409 enthält den gespeicherten Stand, 200 `{zeit}` die gespeicherte Zeit |
 | GET | `/api/lebenswelt/dokumente?typ=a,b&seit=…` | Dokumente der Person, optional nur Änderungen seit `jetzt` der letzten Antwort |
 | POST | `/api/lebenswelt/dokumente` | `{dokumente:[{id?, typ, schluessel?, daten, ersetzen?}]}` anlegen oder zusammenführen |
 | PATCH | `/api/lebenswelt/dokumente/{id}` | `{daten:{…}}` zusammenführen; Punkt im Schlüssel ändert verschachtelte Werte, `null` löscht |

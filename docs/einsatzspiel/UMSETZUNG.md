@@ -10,7 +10,7 @@ Technischer Plan für die Umsetzung. Was das Spiel inhaltlich können soll, steh
 
 - Orte der Karte stehen in einem Objekt mit `pos: [x, y, z]`, unter anderem `feuerwehr: [-46, 0, -16]`, `dienststelle: [-19, 0, 52]`, `markt: [19, 0, 62]`, `deich: [6, 3.2, -38]`.
 - Der Store (zustand mit `persist`) kennt `muenzen`, `euro`, `grundstuecke`, `einsatz` und `setzeEinsatz`. Eine Komponente lässt ein Einsatzfahrzeug vom Feuerwehrhaus aus über eine Straßenpolylinie fahren.
-- Der Spielstand wird über `PUT /api/lebenswelt/spielstand` mit `zeit` gespeichert. Ist der gespeicherte Stand neuer, antwortet der Server mit 409 und schickt den gespeicherten Stand mit.
+- Der Spielstand wird über `PUT /api/lebenswelt/spielstand` mit `zeit` gespeichert. Ist der gespeicherte Stand neuer, antwortet der Server mit 409 und schickt den gespeicherten Stand mit. Seit 0.59.0 schickt die App zusätzlich `basis` (Zeit des Serverstands, auf dem sie aufbaut); passt sie nicht zum gespeicherten Stand, kommt ebenfalls 409 mit dem gespeicherten Stand (optimistische Sperre, `pb_hooks/spielstand.js`). Kaufen, Verkaufen und Neustart antworten mit `spielstandZeit {vorher, neu}`, damit die App ihre Basis nachzieht.
 
 **Was auf den Screenshots fehlt oder falsch ist** (Abnahmekriterien in Abschnitt 7):
 
