@@ -1,5 +1,5 @@
 // Mitglieder-Grenze der Feuerwehr (Wunsch von Alex, 11.12.2026): node --test test/*.test.js
-// Jede Gerätehaus-Stufe hat so viele Spinde, wie die Fahrzeuge auf ihren Stellplätzen Sitzplätze haben (DIN 14092-1,
+// Jede Gerätehaus-Stufe hat zwei Spinde je Sitzplatz der Fahrzeuge auf ihren Stellplätzen (Spielannahme; DIN 14092-1,
 // DGUV Information 205-008). Ist die Feuerwehr voll, tritt niemand mehr ein; wer schon Mitglied ist, bleibt immer.
 const test = require("node:test")
 const assert = require("node:assert/strict")
@@ -45,11 +45,13 @@ const eintreten = (s, p) => S.kaufe(s, { art: "mitgliedschaft", id: "feuerwehr",
 const buerger = (s) => s.personal.filter((p) => p.org === "buerger" && !(p.mitglied || []).length)
 
 test("Regelwerk: Spinde je Stufe nach den Sitzplätzen auf den Stellplätzen, steigend, mit Quelle", () => {
-  assert.deepEqual(GH.map((st) => st.mitglieder_max), [6, 9, 18, 36, 63])
+  assert.deepEqual(GH.map((st) => st.mitglieder_max), [12, 18, 36, 72, 126])
   // Unterstand: ein Staffelfahrzeug (1/5); ab dem Gerätehaus je Stellplatz ein Gruppenfahrzeug (1/8)
-  assert.equal(GH[0].mitglieder_max, 1 + 5)
-  for (const st of GH.slice(1)) assert.equal(st.mitglieder_max, st.stellplaetze * R.MITGLIEDER_PLATZ.sitzplaetze_je_stellplatz)
+  assert.equal(GH[0].mitglieder_max, (1 + 5) * R.MITGLIEDER_PLATZ.spinde_je_sitzplatz)
+  for (const st of GH.slice(1)) assert.equal(st.mitglieder_max, st.stellplaetze * R.MITGLIEDER_PLATZ.sitzplaetze_je_stellplatz * R.MITGLIEDER_PLATZ.spinde_je_sitzplatz)
   assert.equal(R.MITGLIEDER_PLATZ.sitzplaetze_je_stellplatz, 1 + 8)
+  assert.equal(R.MITGLIEDER_PLATZ.spinde_je_sitzplatz, 2)
+  assert.equal(R.MITGLIEDER_PLATZ.spielannahme, true)
   assert.ok(R.QUELLEN[R.MITGLIEDER_PLATZ.quelle].url.startsWith("https://"))
   assert.ok(R.QUELLEN[R.MITGLIEDER_PLATZ.quelle_2024].url.startsWith("https://"))
   assert.ok(R.EINWOHNER.start_feuerwehr <= GH[0].mitglieder_max, "die Startkräfte passen in den Unterstand")
@@ -60,23 +62,23 @@ test("Regelwerk: Spinde je Stufe nach den Sitzplätzen auf den Stellplätzen, st
 test("Grenze: Ist die Feuerwehr voll, tritt niemand mehr ein; nach dem Ausbau wieder", () => {
   let s = start()
   assert.equal(I.feuerwehrZahl(s), 3)
-  assert.equal(I.mitgliederPlatz(R, s), 6)
-  mitFeuerwehr(s, 3)
+  assert.equal(I.mitgliederPlatz(R, s), 12)
+  mitFeuerwehr(s, 9)
   mitBuergern(s, 2)
-  assert.equal(I.feuerwehrZahl(s), 6)
+  assert.equal(I.feuerwehrZahl(s), 12)
   const p = buerger(s)[0]
   const r = eintreten(s, p)
-  assert.match(r.fehler, /Die Feuerwehr ist voll: 6 Spinde/)
-  assert.match(r.fehler, /Kleines Gerätehaus: Platz für 9 Mitglieder/)
-  // Kleines Gerätehaus bauen: Während des Baus bleibt es voll, fertig gibt es drei Plätze mehr
+  assert.match(r.fehler, /Die Feuerwehr ist voll: 12 Spinde/)
+  assert.match(r.fehler, /Kleines Gerätehaus: Platz für 18 Mitglieder/)
+  // Kleines Gerätehaus bauen: Während des Baus bleibt es voll, fertig gibt es sechs Plätze mehr
   s = S.kaufe(s, { art: "gebaeude", id: "geraetehaus" }, T0, R).stand
   assert.match(eintreten(s, p).fehler, /voll/)
   s = S.fortschreiben(s, s.baustellen.find((b) => b.ziel === "geraetehaus").ende + MIN, () => "trocken", R)
   assert.equal(s.gebaeude.geraetehaus, 1)
-  assert.equal(I.mitgliederPlatz(R, s), 9)
+  assert.equal(I.mitgliederPlatz(R, s), 18)
   const k = eintreten(s, s.personal.find((x) => x.id === p.id))
   assert.ok(!k.fehler, k.fehler)
-  assert.equal(I.feuerwehrZahl(k.stand), 7)
+  assert.equal(I.feuerwehrZahl(k.stand), 13)
   // Andere Mitgliedschaften und Einwohner ohne Feuerwehr sind nicht begrenzt
   assert.equal(I.feuerwehrVoll(R, k.stand), null)
 })
@@ -85,31 +87,31 @@ test("Grenze: Wohnhaus mit Feuerwehrmitglied geht nicht mehr, ohne Dienst schon;
   const s = start()
   s.level = 30
   vorspulen(R, s, 30)
-  mitFeuerwehr(s, 3)
+  mitFeuerwehr(s, 9)
   const voll = S.kaufe(s, { art: "wohnhaus", bewohner: { org: "feuerwehr", beruf: "ohne", name: "Neu Person", anrede: "Frau" } }, T0, R)
   assert.match(voll.fehler || "", /voll/)
   const ohne = S.kaufe(s, { art: "wohnhaus", bewohner: { org: "buerger", beruf: "ohne", name: "Neu Person", anrede: "Frau" } }, T0, R)
   assert.ok(!ohne.fehler, ohne.fehler)
-  // Fünf Feuerwehrleute und ein Haus im Bau mit dem sechsten: voll
+  // Elf Feuerwehrleute und ein Haus im Bau mit dem zwölften: voll
   const t = start()
-  mitFeuerwehr(t, 2)
+  mitFeuerwehr(t, 8)
   t.baustellen.push({ art: "haus", ziel: "h999", bewohner: { org: "feuerwehr", beruf: "ohne" }, ende: T0 + 3600000 })
-  assert.equal(I.feuerwehrZahl(t), 6)
+  assert.equal(I.feuerwehrZahl(t), 12)
   assert.ok(I.feuerwehrVoll(R, t))
 })
 
 test("Altstand über der Grenze: niemand fliegt raus, es kommt nur niemand dazu", () => {
   let s = start()
-  mitFeuerwehr(s, 9) // 12 Feuerwehrleute im Unterstand (6 Spinde)
+  mitFeuerwehr(s, 17) // 20 Feuerwehrleute im Unterstand (12 Spinde)
   mitBuergern(s, 1)
   const ids = s.personal.filter((p) => p.org === "feuerwehr").map((p) => p.id)
-  assert.equal(ids.length, 12)
+  assert.equal(ids.length, 20)
   s = S.fortschreiben(s, T0 + 3 * 24 * 3600000, () => "trocken", R)
   assert.deepEqual(s.personal.filter((p) => p.org === "feuerwehr").map((p) => p.id), ids, "alle bleiben")
   const r = eintreten(s, buerger(s)[0])
-  // 13 brauchen Platz: erst die Grundausstattung (18) reicht
-  assert.match(r.fehler, /12|6 Spinde/)
-  assert.match(r.fehler, /Gerätehaus Grundausstattungsfeuerwehr: Platz für 18/)
+  // 21 brauchen Platz: erst die Grundausstattung (36) reicht
+  assert.match(r.fehler, /12 Spinde/)
+  assert.match(r.fehler, /Gerätehaus Grundausstattungsfeuerwehr: Platz für 36/)
   s.gebaeude.geraetehaus = 2
   assert.ok(!eintreten(s, buerger(s)[0]).fehler)
 })
@@ -164,6 +166,6 @@ test("Reihe ohne Sackgasse: Durchlauf der ganzen Reihe, an jedem Feuerwehr-Meile
     }
     assert.ok(I.schrittErledigt(s, x, R), x.id)
   }
-  // 4 und 6 passen in den Unterstand, 9 ins Kleine Gerätehaus, 20 erst in den Stützpunkt
-  assert.deepEqual(ausgebaut, ["kraefte:feuerwehr:9→1", "kraefte:feuerwehr:20→3"])
+  // 4, 6 und 9 passen in den Unterstand, 20 erst in die Grundausstattung (Kleines Gerätehaus: 18)
+  assert.deepEqual(ausgebaut, ["kraefte:feuerwehr:20→2"])
 })

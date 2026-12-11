@@ -1182,18 +1182,20 @@ const BAU = {
  * (Grundausstattungs-, Stützpunkt-, Schwerpunktfeuerwehr). stellplaetze begrenzt die Zahl der Fahrzeuge.
  * mitglieder_max (Wunsch von Alex, 11.12.2026: „Wie viel Mitglieder kann eine Feuerwehr haben“): Spinde im
  * Umkleidebereich. Nach DIN 14092-1 bekommt jede Einsatzkraft einen Umkleideplatz mit Spind, und das Feuerwehrhaus hat
- * mindestens so viele Pkw-Stellplätze wie die eingestellten Fahrzeuge Sitzplätze (MITGLIEDER_PLATZ.quelle). Das Spiel
- * bemisst die Umkleide danach: ein Spind je Sitzplatz der Fahrzeuge, die auf die Stellplätze passen. Ein Stellplatz
- * im Gerätehaus fasst ein Löschgruppenfahrzeug (Gruppe 1/8, neun Sitzplätze), der Unterstand ein Staffelfahrzeug
- * (1/5, sechs Sitzplätze). Ist die Feuerwehr voll, tritt niemand mehr ein; wer schon Mitglied ist, bleibt.
+ * mindestens so viele Pkw-Stellplätze wie die eingestellten Fahrzeuge Sitzplätze (MITGLIEDER_PLATZ.quelle). Wie viele
+ * Spinde ein Feuerwehrhaus hat, ist nicht genormt. Spielannahme (Entscheidung von Alex, 11.12.2026): zwei Spinde je
+ * Sitzplatz der Fahrzeuge, die auf die Stellplätze passen, weil echte Wehren mehr Mitglieder als Sitzplätze haben (nie
+ * kommen alle). Ein Stellplatz im Gerätehaus fasst ein Löschgruppenfahrzeug (Gruppe 1/8, neun Sitzplätze), der
+ * Unterstand ein Staffelfahrzeug (1/5, sechs Sitzplätze). Ist die Feuerwehr voll, tritt niemand mehr ein; wer schon
+ * Mitglied ist, bleibt.
  */
 const GEBAEUDE = {
   geraetehaus: [
-    { name: "Unterstand am Dorfplatz", bauzeit_h: 0, stellplaetze: 1, preis: 0, umziehen_s: 90, lager_slots: 6, mitglieder_max: 6 },
-    { name: "Kleines Gerätehaus", bauzeit_h: 8, stellplaetze: 1, preis: 2500, umziehen_s: 75, lager_slots: 12, mitglieder_max: 9 },
-    { name: "Gerätehaus Grundausstattungsfeuerwehr", bauzeit_h: 24, stellplaetze: 2, preis: 9000, umziehen_s: 60, lager_slots: 20, mitglieder_max: 18, quelle: "fwvo_nds", hinweis: "mindestens ein Löschfahrzeug mit Staffelbesatzung" },
-    { name: "Gerätehaus Stützpunktfeuerwehr", bauzeit_h: 48, stellplaetze: 4, preis: 30000, umziehen_s: 50, lager_slots: 40, mitglieder_max: 36, quelle: "fwvo_nds", hinweis: "Löschfahrzeug mit Gruppenbesatzung und ein weiteres Fahrzeug" },
-    { name: "Gerätehaus Schwerpunktfeuerwehr", bauzeit_h: 96, stellplaetze: 7, preis: 90000, umziehen_s: 40, lager_slots: 80, mitglieder_max: 63, quelle: "fwvo_nds" },
+    { name: "Unterstand am Dorfplatz", bauzeit_h: 0, stellplaetze: 1, preis: 0, umziehen_s: 90, lager_slots: 6, mitglieder_max: 12 },
+    { name: "Kleines Gerätehaus", bauzeit_h: 8, stellplaetze: 1, preis: 2500, umziehen_s: 75, lager_slots: 12, mitglieder_max: 18 },
+    { name: "Gerätehaus Grundausstattungsfeuerwehr", bauzeit_h: 24, stellplaetze: 2, preis: 9000, umziehen_s: 60, lager_slots: 20, mitglieder_max: 36, quelle: "fwvo_nds", hinweis: "mindestens ein Löschfahrzeug mit Staffelbesatzung" },
+    { name: "Gerätehaus Stützpunktfeuerwehr", bauzeit_h: 48, stellplaetze: 4, preis: 30000, umziehen_s: 50, lager_slots: 40, mitglieder_max: 72, quelle: "fwvo_nds", hinweis: "Löschfahrzeug mit Gruppenbesatzung und ein weiteres Fahrzeug" },
+    { name: "Gerätehaus Schwerpunktfeuerwehr", bauzeit_h: 96, stellplaetze: 7, preis: 90000, umziehen_s: 40, lager_slots: 80, mitglieder_max: 126, quelle: "fwvo_nds" },
   ],
   dienststelle: [
     { name: "Büro der Kontaktbeamtin/des Kontaktbeamten", bauzeit_h: 0, stellplaetze: 0, preis: 0, lager_slots: 4, personal_max: 1 },
@@ -1271,8 +1273,11 @@ const GEBAEUDE = {
   ],
 }
 
-/** Quelle und Regel für GEBAEUDE.geraetehaus[].mitglieder_max (Spinde je Sitzplatz der Fahrzeuge). */
-const MITGLIEDER_PLATZ = { org: "feuerwehr", gebaeude: "geraetehaus", sitzplaetze_je_stellplatz: 9, quelle: "dguv_205_008", quelle_2024: "din_14092_2024" }
+/**
+ * Regel für GEBAEUDE.geraetehaus[].mitglieder_max. Die Quellen belegen „ein Spind je Einsatzkraft“; spinde_je_sitzplatz
+ * ist eine Spielannahme (nicht genormt, siehe GEBAEUDE).
+ */
+const MITGLIEDER_PLATZ = { org: "feuerwehr", gebaeude: "geraetehaus", sitzplaetze_je_stellplatz: 9, spinde_je_sitzplatz: 2, spielannahme: true, quelle: "dguv_205_008", quelle_2024: "din_14092_2024" }
 
 /** Wo an einem Gebäude gebaut wird (Ort aus ORTE). */
 const GEBAEUDE_ORT = { geraetehaus: "feuerwehrhaus", dienststelle: "dienststelle", sportplatz: "sportplatz", werkstatt: "werkstatt_dorf", bauhof: "bauhof", rettungswache: "rettungswache", drk_unterkunft: "drk_unterkunft", wachstation: "wachstation", thw_unterkunft: "thw_unterkunft", deponie: "deponie" }
