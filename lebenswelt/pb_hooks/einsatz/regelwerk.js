@@ -40,6 +40,8 @@ const QUELLEN = {
   reanimation: { titel: "Universitätsklinikum Freiburg, Zahlen und Fakten zur Reanimation", url: "https://www.uniklinik-freiburg.de/fileadmin/mediapool/06_presse/migration/100ProAnimation_Zahlen_Fakten.pdf" },
   nbrandschg: { titel: "Niedersächsisches Brandschutzgesetz (NBrandSchG), § 2 Aufgaben der Gemeinden", url: "https://www.anwalt24.de/gesetze/nbrandschg-1/2" },
   fwvo_nds: { titel: "Verordnung über die kommunalen Feuerwehren in Niedersachsen (FwVO), Gliederung in Grundausstattungs-, Stützpunkt- und Schwerpunktfeuerwehren", url: "https://www.niedersachsen.de/download/66249/Nds._GVBl._Nr._12_2010_vom_06.05.2010_S._185-185.pdf" },
+  dguv_205_008: { titel: "DGUV Information 205-008 Sicherheit im Feuerwehrhaus (Ausgabe der FUK Niedersachsen): je Einsatzkraft ein Umkleideplatz mit Spind (mindestens 1,2 m² nach DIN 14092-1), Pkw-Stellplätze mindestens so viele wie Sitzplätze der eingestellten Feuerwehrfahrzeuge", url: "https://www.fuk.de/fileadmin/fuk/Medien_und_Formulare/Vorschriften/DGUV-Informationen/205-008_FUK_Niedersachsen.pdf" },
+  din_14092_2024: { titel: "HFUK Nord, Fachbeitrag „Neue DIN 14092 Feuerwehrhäuser“ (UB Feuerwehr 9/2024): Ausgabe 2024 mit 1,5 m² Umkleide je Nutzerin und Nutzer, Pkw-Stellplätze nach Sitzplätzen der Fahrzeuge", url: "https://www.hfuknord.de/hfuk-wAssets/docs/service-und-downloads/download-praevention/fachbeitraege/Fachbeitrag_UB-Feuerwehr_09-2024.pdf" },
   fwvo_nds_2025: { titel: "FwVO, nicht amtlicher Abdruck des NLBK, Stand 8. April 2025", url: "https://www.nlbk.niedersachsen.de/download/217021" },
   fwdv3: { titel: "FwDV 3 Einheiten im Lösch- und Hilfeleistungseinsatz (Abdruck NLBK)", url: "https://www.nlbk.niedersachsen.de/download/192510" },
   fwdv7: { titel: "FwDV 7 Atemschutz (Abdruck NLBK)", url: "https://www.nlbk.niedersachsen.de/download/192509" },
@@ -1178,14 +1180,20 @@ const BAU = {
 /**
  * Gebäude in Stufen. Gerätehaus angelehnt an die Gliederung der Ortsfeuerwehren in Niedersachsen
  * (Grundausstattungs-, Stützpunkt-, Schwerpunktfeuerwehr). stellplaetze begrenzt die Zahl der Fahrzeuge.
+ * mitglieder_max (Wunsch von Alex, 11.12.2026: „Wie viel Mitglieder kann eine Feuerwehr haben“): Spinde im
+ * Umkleidebereich. Nach DIN 14092-1 bekommt jede Einsatzkraft einen Umkleideplatz mit Spind, und das Feuerwehrhaus hat
+ * mindestens so viele Pkw-Stellplätze wie die eingestellten Fahrzeuge Sitzplätze (MITGLIEDER_PLATZ.quelle). Das Spiel
+ * bemisst die Umkleide danach: ein Spind je Sitzplatz der Fahrzeuge, die auf die Stellplätze passen. Ein Stellplatz
+ * im Gerätehaus fasst ein Löschgruppenfahrzeug (Gruppe 1/8, neun Sitzplätze), der Unterstand ein Staffelfahrzeug
+ * (1/5, sechs Sitzplätze). Ist die Feuerwehr voll, tritt niemand mehr ein; wer schon Mitglied ist, bleibt.
  */
 const GEBAEUDE = {
   geraetehaus: [
-    { name: "Unterstand am Dorfplatz", bauzeit_h: 0, stellplaetze: 1, preis: 0, umziehen_s: 90, lager_slots: 6 },
-    { name: "Kleines Gerätehaus", bauzeit_h: 8, stellplaetze: 1, preis: 2500, umziehen_s: 75, lager_slots: 12 },
-    { name: "Gerätehaus Grundausstattungsfeuerwehr", bauzeit_h: 24, stellplaetze: 2, preis: 9000, umziehen_s: 60, lager_slots: 20, quelle: "fwvo_nds", hinweis: "mindestens ein Löschfahrzeug mit Staffelbesatzung" },
-    { name: "Gerätehaus Stützpunktfeuerwehr", bauzeit_h: 48, stellplaetze: 4, preis: 30000, umziehen_s: 50, lager_slots: 40, quelle: "fwvo_nds", hinweis: "Löschfahrzeug mit Gruppenbesatzung und ein weiteres Fahrzeug" },
-    { name: "Gerätehaus Schwerpunktfeuerwehr", bauzeit_h: 96, stellplaetze: 7, preis: 90000, umziehen_s: 40, lager_slots: 80, quelle: "fwvo_nds" },
+    { name: "Unterstand am Dorfplatz", bauzeit_h: 0, stellplaetze: 1, preis: 0, umziehen_s: 90, lager_slots: 6, mitglieder_max: 6 },
+    { name: "Kleines Gerätehaus", bauzeit_h: 8, stellplaetze: 1, preis: 2500, umziehen_s: 75, lager_slots: 12, mitglieder_max: 9 },
+    { name: "Gerätehaus Grundausstattungsfeuerwehr", bauzeit_h: 24, stellplaetze: 2, preis: 9000, umziehen_s: 60, lager_slots: 20, mitglieder_max: 18, quelle: "fwvo_nds", hinweis: "mindestens ein Löschfahrzeug mit Staffelbesatzung" },
+    { name: "Gerätehaus Stützpunktfeuerwehr", bauzeit_h: 48, stellplaetze: 4, preis: 30000, umziehen_s: 50, lager_slots: 40, mitglieder_max: 36, quelle: "fwvo_nds", hinweis: "Löschfahrzeug mit Gruppenbesatzung und ein weiteres Fahrzeug" },
+    { name: "Gerätehaus Schwerpunktfeuerwehr", bauzeit_h: 96, stellplaetze: 7, preis: 90000, umziehen_s: 40, lager_slots: 80, mitglieder_max: 63, quelle: "fwvo_nds" },
   ],
   dienststelle: [
     { name: "Büro der Kontaktbeamtin/des Kontaktbeamten", bauzeit_h: 0, stellplaetze: 0, preis: 0, lager_slots: 4, personal_max: 1 },
@@ -1262,6 +1270,9 @@ const GEBAEUDE = {
     { name: "Sporthalle mit Lehrschwimmbecken", bauzeit_h: 120, preis: 60000, ab_level: 27, fitness: 1, trimm: true, licht: true },
   ],
 }
+
+/** Quelle und Regel für GEBAEUDE.geraetehaus[].mitglieder_max (Spinde je Sitzplatz der Fahrzeuge). */
+const MITGLIEDER_PLATZ = { org: "feuerwehr", gebaeude: "geraetehaus", sitzplaetze_je_stellplatz: 9, quelle: "dguv_205_008", quelle_2024: "din_14092_2024" }
 
 /** Wo an einem Gebäude gebaut wird (Ort aus ORTE). */
 const GEBAEUDE_ORT = { geraetehaus: "feuerwehrhaus", dienststelle: "dienststelle", sportplatz: "sportplatz", werkstatt: "werkstatt_dorf", bauhof: "bauhof", rettungswache: "rettungswache", drk_unterkunft: "drk_unterkunft", wachstation: "wachstation", thw_unterkunft: "thw_unterkunft", deponie: "deponie" }
@@ -3043,6 +3054,7 @@ module.exports = {
   BAU,
   GEBAEUDE,
   GEBAEUDE_ORT,
+  MITGLIEDER_PLATZ,
   AUSBAU,
   EINSATZARTEN,
   REGELN,
