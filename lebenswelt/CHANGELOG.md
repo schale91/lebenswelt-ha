@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.58.0
+
+- Elbe Springs, Ortsmitte (Wunsch von Alex, 11.12.2026): Der Supermarkt heißt jetzt überall „Deichkorb“ (erfundener Vollsortimenter statt „Marsch Mart“). Geändert sind nur die Anzeigenamen von `ORTE.arbeit_laden`, `ARBEITGEBER.markt` und `ARBEITGEBER.lieferfahrer`; alle IDs bleiben, Spielstände gelten weiter.
+- Einsatzspiel: Läden haben sonn- und feiertags zu (Ladenöffnung in Niedersachsen). Neu in `bedingung`: `laden_offen`, dann kommt eine Einsatzart sonntags und an gesetzlichen Feiertagen in Niedersachsen nie (Faktor 0). Gesetzt für `p_ladendiebstahl`; Brand, BMA, Rettungsdienst und alles andere am Marktplatz kommen weiter. Neu in der Simulation: `feiertag(z)` und `ladenZu(t)` (in `_intern`), `ortszeit` liefert zusätzlich `jahr`. Gilt genauso in der Fitness-Welt, weil das Handy mit derselben `simulation.js` rechnet; keine neue Route.
+- Die Turnhalle der Grundschule ist größer, das Schulgrundstück wächst auf 5 x 4 Felder: `test/daten/elbe_karte.json` ist neu erzeugt (Ort der Schule und ihre Sperrfläche).
+- Test in `test/gemeinsam.test.js`.
+
 ## 0.54.0
 
 - Einsatzspiel: Fahrzeug verkaufen (Wunsch von Alex, 10.12.2026). Neue Route `POST /api/lebenswelt/einsatz/verkaufen` mit `{fahrzeug: <id>}`, Antwort wie beim Kaufen `{ok, erloes, name, muenzen, zeit, bekannt, stand}`. Gilt genauso in der Fitness-Welt, die App rechnet dort mit derselben `simulation.js`.

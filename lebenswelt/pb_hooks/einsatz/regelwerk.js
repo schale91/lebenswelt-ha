@@ -304,7 +304,7 @@ const ORTE = {
   baum_markt: { name: "Eiche am Marktplatz", x: 26, z: 56 },
   hecke_nachbar: { name: "Hecke beim Nachbarn", x: -26, z: 2 },
   // Arbeitsplätze in Elbe Springs (Lage schickt die Stadt mit ihrer Karte; im alten Dorf am Marktplatz)
-  arbeit_laden: { name: "Marsch Mart", x: 19, z: 62 },
+  arbeit_laden: { name: "Deichkorb", x: 19, z: 62 },
   arbeit_krapfen: { name: "Krapfen-Bude", x: 19, z: 62 },
   arbeit_baeckerei: { name: "Bäckerei", x: 19, z: 62 },
   arbeit_diner: { name: "Diner", x: 19, z: 62 },
@@ -629,7 +629,7 @@ const SCHICHTEN = { frueh: [6, 14], spaet: [14, 22], nacht: [22, 30] }
  * "sonder": Arbeit ohne eigenes Gebäude (Bus, Post, Lieferwagen), die die Stadt sichtbar macht.
  */
 const ARBEITGEBER = {
-  markt: { name: "Marsch Mart", ort: "arbeit_laden", stellen: 2 },
+  markt: { name: "Deichkorb", ort: "arbeit_laden", stellen: 2 },
   schule: { name: "Grundschule", ort: "schule", stellen: 2 },
   hof: { name: "Hof am Ortsrand", ort: "scheune", stellen: 1 },
   bibliothek: { name: "Bibliothek", ort: "bibliothek", stellen: 1 },
@@ -643,7 +643,7 @@ const ARBEITGEBER = {
   geraetewart: { name: "Gerätewart an der Feuerwache", ort: "feuerwehrhaus", stellen: 1, sonder: true, nur_org: "feuerwehr", rund_um_die_uhr: true, stellen_nach: { gebaeude: "geraetehaus", stufen: [1, 1, 1, 2, 3] } },
   busfahrer: { name: "Busfahrer Linie 1", ort: "marktplatz", stellen: 1, sonder: true },
   brieftraeger: { name: "Briefträger", ort: "marktplatz", stellen: 1, sonder: true },
-  lieferfahrer: { name: "Lieferfahrer Marsch Mart", ort: "arbeit_laden", stellen: 1, sonder: true },
+  lieferfahrer: { name: "Lieferfahrer Deichkorb", ort: "arbeit_laden", stellen: 1, sonder: true },
   krapfen: { name: "Krapfen-Bude", ort: "arbeit_krapfen", stellen: 1, katalog: true },
   baeckerei: { name: "Bäckerei Brakenhoff", ort: "arbeit_baeckerei", stellen: 2, katalog: true },
   diner: { name: "Deichkrug Diner", ort: "arbeit_diner", stellen: 2, katalog: true },
@@ -1336,6 +1336,7 @@ for (const sid of Object.keys(SIRENEN.standorte)) {
  * optimal: fehlt etwas davon, gibt es Abzüge bei den Sternen.
  * regeln: Vorschriften, die geprüft werden (siehe REGELN).
  * bedingung: Wetter, Jahreszeit, Uhrzeit. nur_monate: außerhalb dieser Monate nie (Faktor 0), egal was sonst gilt.
+ * laden_offen: setzt einen geöffneten Laden voraus, sonntags und an gesetzlichen Feiertagen in Niedersachsen nie (Faktor 0).
  * folge: weitere Einsätze, die automatisch mit entstehen (z. B. Verkehrsregelung durch die Polizei).
  */
 const EINSATZARTEN = {
@@ -1747,7 +1748,7 @@ const EINSATZARTEN = {
     org: "polizei", name: "Ladendiebstahl am Markt", stichwort: "Diebstahl", preis: 500,
     freischaltung: { nach: "p_hilflos" },
     orte: ["marktplatz"], intervall_min: 1440, ablauf_min: 30, arbeit_min: 25, ziel_eintreffen_min: 15,
-    bedingung: { stunden: [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19], sonst_faktor: 0 },
+    bedingung: { stunden: [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19], sonst_faktor: 0, laden_offen: true },
     mindestens: { personen: 2 },
     optimal: { personen: 2, geraete: [[{ hrt: 1 }]] },
     regeln: ["eigensicherung_zwei"],
