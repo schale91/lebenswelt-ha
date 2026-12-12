@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.56.0
+
+- Einsatzspiel: Die Feuerwehr hat eine Mitglieder-Grenze je Gerätehaus-Stufe (Wunsch von Alex, 11.12.2026). Neu im Regelwerk: `GEBAEUDE.geraetehaus[].mitglieder_max` (Spinde im Umkleidebereich) mit 12, 18, 36, 72 und 126 Plätzen, dazu `MITGLIEDER_PLATZ` und die Quellen `dguv_205_008` und `din_14092_2024`. Belegt ist je Einsatzkraft ein Umkleideplatz mit Spind (DIN 14092-1, DGUV Information 205-008); die Zahl der Spinde ist nicht genormt. Spielannahme (Entscheidung von Alex): zwei Spinde je Sitzplatz der Fahrzeuge auf den Stellplätzen (Unterstand ein Staffelfahrzeug 1/5, sonst je Stellplatz ein Gruppenfahrzeug 1/8), weil echte Wehren mehr Mitglieder als Sitzplätze haben.
+  - Ist die Feuerwehr voll (Mitglieder samt Bewohnern von Häusern im Bau), lehnen Eintritt (`mitgliedschaft:feuerwehr`) und Wohnhaus mit Feuerwehrmitglied ab: „Die Feuerwehr ist voll … Erst das Gerätehaus ausbauen (…: Platz für N Mitglieder).“ Ein laufender Ausbau zählt erst, wenn er fertig ist. Wer schon Mitglied ist, bleibt immer, auch in älteren Ständen über der Grenze.
+  - Nur in Elbe Springs (wie die Einwohnerzahl), also auch in der Fitness-Welt; das alte Dorf bleibt unbegrenzt. Keine neue Route, die App rechnet lokal mit derselben `simulation.js`.
+  - Keine Sackgasse in der Freischaltreihe: `naechster_schritt` hat bei Kräfte-Meilensteinen der Feuerwehr `platz` und, wenn die Spinde nicht reichen, `erst_ausbauen` (`{gebaeude, stufe, name, platz}`). Bis 9 Kräfte reicht der Unterstand, für 20 braucht es das Gerätehaus Grundausstattungsfeuerwehr.
+- Neuer Test `test/mitglieder_grenze.test.js` (Grenze, Altstände, Durchlauf der ganzen Reihe).
+
 ## 0.54.0
 
 - Einsatzspiel: Fahrzeug verkaufen (Wunsch von Alex, 10.12.2026). Neue Route `POST /api/lebenswelt/einsatz/verkaufen` mit `{fahrzeug: <id>}`, Antwort wie beim Kaufen `{ok, erloes, name, muenzen, zeit, bekannt, stand}`. Gilt genauso in der Fitness-Welt, die App rechnet dort mit derselben `simulation.js`.
