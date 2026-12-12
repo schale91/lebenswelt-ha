@@ -49,7 +49,7 @@ function ortszeit(ms) {
   }
   const sommer = ms >= letzterSonntag(2) && ms < letzterSonntag(9)
   const l = new Date(ms + (sommer ? 2 : 1) * STD)
-  return { stunde: l.getUTCHours(), minute: l.getUTCMinutes(), wochentag: l.getUTCDay(), monat: l.getUTCMonth() + 1, tag: l.getUTCDate() }
+  return { stunde: l.getUTCHours(), minute: l.getUTCMinutes(), wochentag: l.getUTCDay(), monat: l.getUTCMonth() + 1, tag: l.getUTCDate(), jahr: l.getUTCFullYear() }
 }
 
 /** Versatz der Ortszeit (Mitteleuropa, mit Sommerzeit) zu UTC in ms. */
@@ -2515,11 +2515,37 @@ function pegelReicht(R, s, stufe) {
   return rang(s.pegel.lage) >= rang(stufe)
 }
 
+/**
+ * Gesetzlicher Feiertag in Niedersachsen am Ortstag z (ortszeit): Neujahr, Karfreitag, Ostermontag, 1. Mai, Christi
+ * Himmelfahrt, Pfingstmontag, Tag der Deutschen Einheit, Reformationstag, beide Weihnachtstage. Wie istFeiertag in der App.
+ */
+function feiertag(z) {
+  const md = z.monat * 100 + z.tag
+  if ([101, 501, 1003, 1031, 1225, 1226].indexOf(md) >= 0) return true
+  // Ostersonntag nach Gauß (gregorianisch); Jahr aus dem Ortstag
+  const jahr = z.jahr
+  const a = jahr % 19, b = Math.floor(jahr / 100), c = jahr % 100
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7
+  const m = Math.floor((a + 11 * h + 22 * l) / 451)
+  const ostern = Date.UTC(jahr, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1) / (24 * STD)
+  const tag = Date.UTC(jahr, z.monat - 1, z.tag) / (24 * STD)
+  return [-2, 1, 39, 50].indexOf(Math.round(tag - ostern)) >= 0
+}
+
+/** Läden haben zu (Ladenöffnung in Niedersachsen): sonntags und an gesetzlichen Feiertagen */
+function ladenZu(t) {
+  const z = ortszeit(t)
+  return z.wochentag === 0 || feiertag(z)
+}
+
 function bedingungFaktor(art, t, wetter) {
   const b = art.bedingung
   if (!b) return 1
   const z = ortszeit(t)
   if (b.nur_monate && b.nur_monate.indexOf(z.monat) < 0) return 0
+  // Setzt einen geöffneten Laden voraus (Ladendiebstahl): sonn- und feiertags nie (11.12.2026)
+  if (b.laden_offen && ladenZu(t)) return 0
   const datum = (z.monat < 10 ? "0" : "") + z.monat + "-" + (z.tag < 10 ? "0" : "") + z.tag
   const passt = (!b.wetter || b.wetter.indexOf(wetter) >= 0) && (!b.monate || b.monate.indexOf(z.monat) >= 0) && (!b.stunden || b.stunden.indexOf(z.stunde) >= 0) && (!b.wochentage || b.wochentage.indexOf(z.wochentag) >= 0) && (!b.daten || b.daten.indexOf(datum) >= 0)
   if (passt) return b.faktor === undefined ? 1 : b.faktor
@@ -4732,5 +4758,5 @@ module.exports = {
   muellautoPunkt,
   pegelReicht,
   // für Tests
-  _intern: { mitgliederPlatz, feuerwehrZahl, platzStufe, feuerwehrVoll, verkaufBasis, verkaufFelder, austrittSperre, austreten, imEinsatzGebunden, stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, neuesteFreigabe, wartetAufLauf, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
+  _intern: { mitgliederPlatz, feuerwehrZahl, platzStufe, feuerwehrVoll, verkaufBasis, verkaufFelder, austrittSperre, austreten, imEinsatzGebunden, stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, neuesteFreigabe, wartetAufLauf, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, feiertag, ladenZu, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
 }

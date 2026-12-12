@@ -101,6 +101,20 @@ test("Kind im Auto kommt im Sommer häufiger als im Winter", () => {
   assert.equal(S._intern.bedingungFaktor(art, Date.UTC(2026, 11, 1, 10), "trocken"), 0.2)
 })
 
+test("Ladendiebstahl nur bei geöffneten Läden: sonn- und feiertags nie (11.12.2026)", () => {
+  const f = (t) => S._intern.bedingungFaktor(R.EINSATZARTEN.p_ladendiebstahl, t, "trocken")
+  assert.equal(f(Date.UTC(2026, 11, 12, 10)), 1) // Samstag, 11 Uhr Ortszeit
+  assert.equal(f(Date.UTC(2026, 11, 13, 10)), 0) // Sonntag
+  assert.equal(f(Date.UTC(2026, 11, 25, 10)), 0) // 1. Weihnachtstag, Freitag
+  assert.equal(f(Date.UTC(2026, 3, 3, 9)), 0) // Karfreitag 2026, Sommerzeit
+  assert.equal(f(Date.UTC(2026, 4, 25, 9)), 0) // Pfingstmontag 2026
+  assert.equal(f(Date.UTC(2026, 4, 26, 9)), 1) // Dienstag danach
+  // Brand, Rettungsdienst und Co. am Marktplatz gibt es weiter
+  assert.equal(S._intern.bedingungFaktor(R.EINSATZARTEN.b_pkw, Date.UTC(2026, 11, 13, 10), "trocken"), 1)
+  assert.equal(S._intern.feiertag({ jahr: 2027, monat: 3, tag: 26 }), true) // Karfreitag 2027
+  assert.equal(S._intern.ladenZu(Date.UTC(2026, 11, 14, 10)), false) // Montag
+})
+
 test("Einsätze passen zur Jahreszeit (Freigabe KW 49)", () => {
   const f = (id, t, w) => S._intern.bedingungFaktor(R.EINSATZARTEN[id], t, w)
   const dez = Date.UTC(2026, 11, 7, 10)
