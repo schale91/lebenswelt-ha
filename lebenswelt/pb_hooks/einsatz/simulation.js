@@ -143,6 +143,42 @@ function mitglieder(s, org) {
   return (s.personal || []).filter((p) => istMitglied(p, org)).length
 }
 
+/**
+ * Platz für Mitglieder der Feuerwehr (Spinde im Gerätehaus, 11.12.2026) in der Stufe (Standard: aktuelle Stufe; ein
+ * laufender Ausbau zählt erst, wenn er fertig ist). null: keine Grenze (Regelwerk ohne Spinde oder das alte Dorf; wie
+ * die Einwohnerzahl gilt die Grenze nur in Elbe Springs).
+ */
+function mitgliederPlatz(R, s, stufe) {
+  if (s.welt !== "elbe") return null
+  const L = R.GEBAEUDE && R.GEBAEUDE.geraetehaus
+  const st = L && L[stufe === undefined ? (s.gebaeude && s.gebaeude.geraetehaus) || 0 : stufe]
+  return st && st.mitglieder_max !== undefined ? st.mitglieder_max : null
+}
+
+/** Mitglieder der Feuerwehr, dazu wer mit einem Haus im Bau als Feuerwehrmitglied einzieht (belegt schon einen Spind). */
+function feuerwehrZahl(s) {
+  return mitglieder(s, "feuerwehr") + (s.baustellen || []).filter((b) => b.bewohner && b.bewohner.org === "feuerwehr").length
+}
+
+/** Erste Gerätehaus-Stufe über der aktuellen mit Platz für mindestens n Mitglieder: {stufe, name, platz} oder null. */
+function platzStufe(R, s, n) {
+  const L = (R.GEBAEUDE && R.GEBAEUDE.geraetehaus) || []
+  const jetzt = (s.gebaeude && s.gebaeude.geraetehaus) || 0
+  for (let i = jetzt + 1; i < L.length; i++) if (L[i].mitglieder_max !== undefined && L[i].mitglieder_max >= n) return { stufe: i, name: L[i].name, platz: L[i].mitglieder_max }
+  return null
+}
+
+/**
+ * Warum niemand mehr in die Feuerwehr eintreten kann (alle Spinde belegt), sonst null. Wer schon Mitglied ist, bleibt
+ * immer, auch über der Grenze (ältere Stände); es kommt nur niemand dazu, bis das Gerätehaus ausgebaut ist.
+ */
+function feuerwehrVoll(R, s) {
+  const max = mitgliederPlatz(R, s)
+  if (max === null || feuerwehrZahl(s) < max) return null
+  const n = platzStufe(R, s, feuerwehrZahl(s) + 1)
+  return "Die Feuerwehr ist voll: " + max + " Spinde im Gerätehaus sind belegt. " + (n ? "Erst das Gerätehaus ausbauen (" + n.name + ": Platz für " + n.platz + " Mitglieder)." : "Mehr Platz gibt es nicht.")
+}
+
 /** Ist das Viertel erschlossen? Außerhalb von Elbe Springs gibt es keine Viertel, dort zählt alles als offen. */
 function viertelOffen(R, s, id) {
   if (s.welt !== "elbe" || !R.VIERTEL || !R.VIERTEL[id]) return true
@@ -1404,6 +1440,13 @@ function naechsteFreischaltung(R, s) {
   if (x.kraefte) {
     n.kraefte = x.kraefte
     n.kraefte_jetzt = mitglieder(s, x.org)
+    // Reicht der Platz im Gerätehaus nicht, ist der Ausbau der nächste Schritt (keine Sackgasse, 11.12.2026)
+    const max = x.org === "feuerwehr" ? mitgliederPlatz(R, s) : null
+    if (max !== null) {
+      n.platz = max
+      const st = x.kraefte > max ? platzStufe(R, s, x.kraefte) : null
+      if (st) n.erst_ausbauen = { gebaeude: "geraetehaus", stufe: st.stufe, name: st.name, platz: st.platz }
+    }
   }
   if (x.viertel) {
     n.viertel = x.viertel
@@ -3997,6 +4040,9 @@ function pruefeBewohner(R, s, roh) {
 }
 
 function pruefeRolle(R, s, roh) {
+  const org0 = !roh ? "feuerwehr" : roh.org === "rettungsdienst" || roh.org === "polizei" ? null : roh.org === "buerger" && R.EINWOHNER ? "buerger" : "feuerwehr"
+  const voll = org0 === "feuerwehr" && feuerwehrVoll(R, s)
+  if (voll) return { fehler: voll }
   if (!roh) return { bewohner: { org: "feuerwehr", beruf: s.welt === "elbe" ? "ohne" : "frei" } }
   if (roh.org === "rettungsdienst") {
     if (!orgFrei(R, s, "rettungsdienst")) return { fehler: orgText(R, "rettungsdienst") }
@@ -4221,6 +4267,7 @@ function kaufe(stand, auftrag, jetzt, R) {
       if (m.fuer_org && m.fuer_org.indexOf(p.org) < 0) return fehler("Diese Mitgliedschaft passt nicht zur Person.")
       if (m.braucht_haus && !p.haus) return fehler("Nur wer im Dorf wohnt, kann eintreten.")
       if ((p.mitglied || []).length >= (p.org === "buerger" ? 2 : 1)) return fehler("Mehr als zwei Organisationen sind nicht möglich.")
+      if (id === "feuerwehr" && feuerwehrVoll(R, s)) return fehler(feuerwehrVoll(R, s))
       if (p.lehrgang_laeuft) return fehler("Die Person ist gerade in einem Lehrgang.")
       if (m.fitness_min && fitnessVon(R, p) < m.fitness_min) return fehler("Dafür braucht es Fitness " + m.fitness_min + ". Training im Sportverein hilft.")
       p.mitglied = (p.mitglied || []).concat([id])
@@ -4711,5 +4758,5 @@ module.exports = {
   muellautoPunkt,
   pegelReicht,
   // für Tests
-  _intern: { verkaufBasis, verkaufFelder, austrittSperre, austreten, imEinsatzGebunden, stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, neuesteFreigabe, wartetAufLauf, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, feiertag, ladenZu, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
+  _intern: { mitgliederPlatz, feuerwehrZahl, platzStufe, feuerwehrVoll, verkaufBasis, verkaufFelder, austrittSperre, austreten, imEinsatzGebunden, stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, neuesteFreigabe, wartetAufLauf, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, feiertag, ladenZu, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
 }
