@@ -1,6 +1,6 @@
 // Spielstand speichern: Regeln für PUT /api/lebenswelt/spielstand. Reine Funktion, in Node getestet.
 //
-// Optimistische Sperre (ab 0.59.0): Die App schickt mit `basis` die `zeit` des Serverstands, auf dem ihr Stand
+// Optimistische Sperre (ab 0.57.0): Die App schickt mit `basis` die `zeit` des Serverstands, auf dem ihr Stand
 // aufbaut (0, wenn der Server noch keinen hatte). Passt sie nicht zum gespeicherten Stand, hat inzwischen ein anderes
 // Gerät (oder der Server selbst, z. B. das Kaufbuch) gespeichert: 409 mit dem gespeicherten Stand, die App übernimmt
 // ihn. So überschreibt ein zweites offenes Gerät mit älterem Stand nicht mehr den neueren, nur weil es zuletzt speichert.

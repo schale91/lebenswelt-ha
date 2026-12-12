@@ -55,7 +55,7 @@ routerAdd("GET", "/api/lebenswelt/spielstand", (e) => {
   return e.json(200, { zeit: r.getInt("zeit"), daten: r.get("daten") })
 })
 
-// Speichert den Spielstand. Mit `basis` (optimistische Sperre, ab 0.59.0) nur, wenn sie zur Zeit des gespeicherten Stands
+// Speichert den Spielstand. Mit `basis` (optimistische Sperre, ab 0.57.0) nur, wenn sie zur Zeit des gespeicherten Stands
 // passt; ohne `basis` (ältere Apps) wie bisher, wenn `zeit` nicht älter ist. Sonst 409 mit dem gespeicherten Stand
 // (spielstand.js). Antwort 200: {zeit} mit der gespeicherten Zeit, die nächste `basis` der App.
 routerAdd("PUT", "/api/lebenswelt/spielstand", (e) => {

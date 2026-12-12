@@ -35,7 +35,7 @@ routerAdd("GET", "/api/lebenswelt/einsatz/protokoll", (e) => {
 })
 
 // Kaufen: Stand fortschreiben, Kauf prüfen, Münzen im Spielstand abbuchen und im Kaufbuch vermerken.
-// spielstandZeit {vorher, neu} (ab 0.59.0, auch bei Verkaufen und Neustart, wenn der Spielstand geschrieben wurde): Zeit
+// spielstandZeit {vorher, neu} (ab 0.57.0, auch bei Verkaufen und Neustart, wenn der Spielstand geschrieben wurde): Zeit
 // des Spielstands vor und nach der Buchung. Baute die App auf `vorher` auf, gilt `neu` als ihre nächste `basis` beim
 // Speichern (optimistische Sperre, spielstand.js), denn sie zieht dieselbe Buchung selbst ab.
 routerAdd("POST", "/api/lebenswelt/einsatz/kaufen", (e) => {

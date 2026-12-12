@@ -1,4 +1,4 @@
-// Spielstand speichern mit optimistischer Sperre (0.59.0): node --test test/*.test.js
+// Spielstand speichern mit optimistischer Sperre (0.57.0): node --test test/*.test.js
 const test = require("node:test")
 const assert = require("node:assert/strict")
 const fs = require("node:fs")
