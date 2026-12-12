@@ -55,20 +55,22 @@ routerAdd("GET", "/api/lebenswelt/spielstand", (e) => {
   return e.json(200, { zeit: r.getInt("zeit"), daten: r.get("daten") })
 })
 
-// Speichert den Spielstand, wenn er neuer ist als der gespeicherte. Sonst 409 mit dem gespeicherten Stand.
+// Speichert den Spielstand. Mit `basis` (optimistische Sperre, ab 0.57.0) nur, wenn sie zur Zeit des gespeicherten Stands
+// passt; ohne `basis` (ältere Apps) wie bisher, wenn `zeit` nicht älter ist. Sonst 409 mit dem gespeicherten Stand
+// (spielstand.js). Antwort 200: {zeit} mit der gespeicherten Zeit, die nächste `basis` der App.
 routerAdd("PUT", "/api/lebenswelt/spielstand", (e) => {
   const h = require(`${__hooks}/hilfen.js`)
   const ich = h.benutzer(e)
   if (!ich) return e.json(401, { fehler: "Keine Home-Assistant-Person übermittelt." })
   const body = e.requestInfo().body || {}
-  const zeit = Number(body.zeit)
-  if (!Number.isFinite(zeit) || zeit <= 0) return e.json(400, { fehler: "zeit fehlt oder ist ungültig." })
-  if (body.daten === null || typeof body.daten !== "object") return e.json(400, { fehler: "daten muss ein Objekt sein." })
-
   let r = h.spielstandVon(e.app, ich.id)
-  if (r && r.getInt("zeit") > zeit) {
-    return e.json(409, { zeit: r.getInt("zeit"), daten: r.get("daten") })
+  const p = require(`${__hooks}/spielstand.js`).pruefe(body, r ? r.getInt("zeit") : null)
+  if (p.status === 400) return e.json(400, { fehler: p.fehler })
+  if (p.status === 409) {
+    if (!r) return e.json(409, { zeit: 0, daten: null, konflikt: p.konflikt })
+    return e.json(409, { zeit: r.getInt("zeit"), daten: r.get("daten"), konflikt: p.konflikt })
   }
+  const zeit = p.zeit
   // Kaufbuch des Einsatzspiels: Käufe, die dieser Stand noch nicht kennt, nachträglich abziehen
   let daten = body.daten
   let speicherZeit = zeit
@@ -111,7 +113,7 @@ routerAdd("PUT", "/api/lebenswelt/spielstand", (e) => {
   }
   // Berichtigter Stand: das Frontend übernimmt ihn wie bei einem Konflikt
   if (nachgezogen) return e.json(409, { zeit: speicherZeit, daten: daten, nachgezogen: nachgezogen })
-  return e.json(200, { zeit: zeit })
+  return e.json(200, { zeit: speicherZeit })
 })
 
 // Schiffsverkehr auf der Elbe (AIS, siehe ais/ais.py): aktuelle Schiffe mit Lage relativ zum Zuhause in Metern
