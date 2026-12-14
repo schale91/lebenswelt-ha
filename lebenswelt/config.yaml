@@ -1,5 +1,5 @@
 name: Lebenswelt Datenbank
-version: "0.58.0"
+version: "0.59.0"
 slug: lebenswelt
 description: Datenbank und Schnittstelle für die Lebenswelt-App (PocketBase hinter dem Ingress von Home Assistant)
 url: https://github.com/schale91/lebenswelt-ha
@@ -42,6 +42,7 @@ options:
   ais_schluessel: ""
   ais_radius_km: 5
   ha_benachrichtigung: ""
+  claude_schluessel: ""
 schema:
   person: str?
   vertraute_apps:
@@ -66,3 +67,4 @@ schema:
   ais_schluessel: password?
   ais_radius_km: int(1,20)?
   ha_benachrichtigung: str?
+  claude_schluessel: password?

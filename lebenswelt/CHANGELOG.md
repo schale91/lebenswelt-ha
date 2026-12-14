@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.59.0
+
+- KI-Chat in TrainMe (Wunsch von Alex, 14.12.2026), nur für die Hauptperson, nicht in der Fitness-Welt. Neue Option `claude_schluessel` (API-Schlüssel der Anthropic-API). `pb_hooks/trainme_chat.js`: eine Anfrage je Nachricht an Claude Opus 5.5 (adaptives Denken, Aufwand niedrig, Antwort als festes JSON mit `antwort` und `wuensche`, Ausweichmodell bei Ablehnung durch die Sicherheitsfilter). Verlauf je Tag als Dokument `trainme_chat`/`JJJJ-MM-TT` (Nachrichten der API unverändert, nur angehängt), Wünsche als `trainme_wunsch` mit `stand` und `antwort` für die abendliche Durchsicht durch Claude Code. Der Chat ändert nichts am Plan oder an der App.
+  - Routen: `GET`/`POST /api/lebenswelt/trainme/chat`, `GET /api/lebenswelt/trainme/wuensche?offen=1`, `PUT /api/lebenswelt/trainme/wuensche/{id}`. Die TrainMe-APK erreicht sie über die Weiterleitung `lebenswelt_fit`, die für `trainme/chat` jetzt bis zu 90 statt 30 Sekunden wartet (wirkt nach einem Neustart von Home Assistant).
+- TrainMe-Tage zusammenführen: Dieselbe Übung zweimal am Tag (z. B. Kniebeuge schwer und leichter im Ganzjahresplan) ging bisher bis auf einen Eintrag verloren. Jetzt bleiben alle Einträge des neueren Stands; vom älteren kommt nur dazu, was der neuere unter diesem Schlüssel nicht hat.
+- Tests in `test/trainme_chat.test.js` und `test/trainme.test.js`.
+
 ## 0.58.0
 
 - Elbe Springs, Ortsmitte (Wunsch von Alex, 11.12.2026): Der Supermarkt heißt jetzt überall „Deichkorb“ (erfundener Vollsortimenter statt „Marsch Mart“). Geändert sind nur die Anzeigenamen von `ORTE.arbeit_laden`, `ARBEITGEBER.markt` und `ARBEITGEBER.lieferfahrer`; alle IDs bleiben, Spielstände gelten weiter.

@@ -39,23 +39,19 @@ function tagGueltig(t) {
 }
 
 /**
- * Zwei Stände desselben Tages zusammenführen. Protokolle sind je Übung (und Datum) eindeutig, erledigte Einheiten je
- * Titel; bei gleichem Schlüssel gewinnt der neuere Stand, alles andere bleibt erhalten.
+ * Zwei Stände desselben Tages zusammenführen. Schlüssel sind Übung (und Datum) bei Protokollen und Titel bei erledigten
+ * Einheiten; hat der neuere Stand einen Schlüssel, gilt er mit allen Einträgen dazu, alles andere bleibt erhalten.
  */
 function tagZusammen(alt, neu) {
   if (!alt) return neu
   const neuer = zeitVon(neu) >= zeitVon(alt)
   const [vorn, hinten] = neuer ? [neu, alt] : [alt, neu]
+  // Alles vom neueren Stand bleibt, auch dieselbe Übung zweimal am Tag (z. B. Kniebeuge schwer und leichter); vom
+  // älteren Stand kommt nur dazu, was der neuere unter diesem Schlüssel gar nicht hat
   const vereine = (a, b, schluessel) => {
-    const gesehen = {}
-    const aus = []
-    for (const x of a.concat(b)) {
-      const k = schluessel(x)
-      if (gesehen[k]) continue
-      gesehen[k] = true
-      aus.push(x)
-    }
-    return aus
+    const vorne = {}
+    for (const x of a) vorne[schluessel(x)] = true
+    return a.concat(b.filter((x) => !vorne[schluessel(x)]))
   }
   return {
     tag: neu.tag || alt.tag,
