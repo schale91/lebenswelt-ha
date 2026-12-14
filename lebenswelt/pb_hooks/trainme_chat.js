@@ -172,9 +172,13 @@ function wunschAenderung(body) {
 
 // ---------- ab hier mit PocketBase ----------
 
+// Für die Startprobe (werkzeuge/pruefe-start.js): Ersatz-Server und Probeschlüssel. Im Add-on nie gesetzt.
 function konfig() {
   const h = require(`${__hooks}/hilfen.js`)
-  return { schluessel: String(h.optionen().claude_schluessel || "").trim() }
+  return {
+    schluessel: String(h.optionen().claude_schluessel || $os.getenv("LEBENSWELT_CLAUDE_SCHLUESSEL") || "").trim(),
+    api: String($os.getenv("LEBENSWELT_CLAUDE_API") || API),
+  }
 }
 
 /** Nur die Hauptperson (Inhaber von TrainMe), nicht die Fitness-Welt. */
@@ -253,7 +257,7 @@ function senden(app, ich, body) {
   let a
   try {
     a = $http.send({
-      url: API,
+      url: k.api,
       method: "POST",
       body: JSON.stringify(anfrageKoerper(chat.verlauf, nachricht)),
       headers: { "x-api-key": k.schluessel, "anthropic-version": API_VERSION, "anthropic-beta": BETA, "content-type": "application/json" },

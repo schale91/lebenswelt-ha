@@ -51,7 +51,44 @@ const ROUTEN = [
   ["POST", "/api/lebenswelt/erledigt", { koerper: { titel: "Startprobe erledigt", schluessel: "startprobe:1" }, pruefe: (j) => (j.ok && j.aufgabe === "neu" && j.xp_erwartet > 0) || "Meldung nicht angelegt" }],
   ["POST", "/api/lebenswelt/erledigt", { koerper: { titel: "Startprobe erledigt", schluessel: "startprobe:1" }, pruefe: (j) => (j.ok && j.aufgabe === "schon erledigt") || "Meldung doppelt angelegt" }],
   ["GET", "/api/lebenswelt/dokumente?typ=aufgabe", { pruefe: (j) => j.dokumente?.filter((d) => d.daten.titel === "Startprobe erledigt" && d.daten.status === "Erledigt").length === 1 || "Gemeldete Aufgabe fehlt oder doppelt" }],
+  // KI-Chat in TrainMe (ab 0.59.0), am Ende, weil die Probeperson danach die einzige Person ist gegen einen Ersatz der Anthropic-API: Stand, Nachricht mit Wunsch, Wünsche, Wunsch ändern
+  // Spielstand anlegen: dann ist die Probeperson die einzige und damit die Hauptperson
+  ["PUT", "/api/lebenswelt/spielstand", { koerper: { zeit: 1, basis: 0, daten: { name: "Probe" } } }],
+  ["GET", "/api/lebenswelt/trainme/chat?tag=2026-12-14", { pruefe: (j) => (j.verfuegbar && j.eingerichtet && j.nachrichten.length === 0) || "Chat nicht verfügbar" }],
+  ["POST", "/api/lebenswelt/trainme/chat", { status: 400, koerper: { tag: "2026-12-14", text: " " } }],
+  ["POST", "/api/lebenswelt/trainme/chat", { koerper: { tag: "2026-12-14", text: "Bitte eine Stoppuhr", kontext: { uebung: "Plank" } }, pruefe: chatGeprueft }],
+  ["POST", "/api/lebenswelt/trainme/chat", { koerper: { tag: "2026-12-14", text: "Danke" }, pruefe: (j) => (j.nachrichten?.length === 4 && claude.anfragen[1]?.messages?.length === 3 && claude.anfragen[1].messages[1].content[0].signature === "sig") || "Verlauf nicht unverändert angehängt" }],
+  ["GET", "/api/lebenswelt/trainme/wuensche?offen=1", { pruefe: (j) => (j.wuensche?.length === 2 && j.wuensche.some((w) => w.titel === "Stoppuhr")) || "Wünsche fehlen" }],
+  ["PUT", "/api/lebenswelt/trainme/wuensche/unbekannt", { status: 404, koerper: { stand: "erledigt" } }],
 ]
+// Ersatz der Anthropic-API: merkt sich die Anfragen und antwortet wie die echte (Denkblock, JSON-Text)
+const claude = { anfragen: [], kopf: [] }
+function chatGeprueft(j) {
+  const a = claude.anfragen[0]
+  const k = claude.kopf[0] || {}
+  if (!a) return "Claude nicht gefragt"
+  if (k["x-api-key"] !== "probe-schluessel" || k["anthropic-version"] !== "2026-10-21") return "Kopfzeilen falsch"
+  if (a.model !== "claude-opus-5-5" || a.output_config?.format?.type !== "json_schema") return "Anfrage falsch"
+  if (!/Aktuelle Übung: Plank/.test(JSON.stringify(a.messages))) return "Kontext fehlt"
+  return (j.antwort === "Notiert." && j.wuensche?.length === 1 && j.nachrichten?.length === 2) || "Antwort falsch"
+}
+function claudeErsatz() {
+  return new Promise((ok) => {
+    const s = require("node:http").createServer((req, res) => {
+      let text = ""
+      req.on("data", (d) => (text += d))
+      req.on("end", () => {
+        claude.anfragen.push(JSON.parse(text || "{}"))
+        claude.kopf.push(req.headers)
+        const d = { antwort: "Notiert.", wuensche: [{ art: "app", titel: claude.anfragen.length === 1 ? "Stoppuhr" : "Danke-Knopf", beschreibung: "Probe" }] }
+        res.writeHead(200, { "Content-Type": "application/json" })
+        res.end(JSON.stringify({ id: "msg_probe", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: "end_turn", content: [{ type: "thinking", thinking: "", signature: "sig" }, { type: "text", text: JSON.stringify(d) }] }))
+      })
+    })
+    s.listen(0, "127.0.0.1", () => ok(s))
+  })
+}
+
 // Fehler der JS-Laufzeit im Protokoll (ein Hook, der beim Laden oder in einer Route scheitert)
 const FEHLER = /(SyntaxError|ReferenceError|TypeError|RangeError|GoError|failed to (load|execute|apply)|panic:)/i
 
@@ -71,7 +108,8 @@ async function main() {
   const basis = `http://127.0.0.1:${port}`
   let protokoll = ""
   // App-Ordner und Zwischenstände des Add-ons im leeren Probeordner, nicht unter /homeassistant/www und /data
-  const env = { ...process.env, LEBENSWELT_WWW: join(daten, "www"), LEBENSWELT_DATEN: join(daten, "addon") }
+  const ersatz = await claudeErsatz()
+  const env = { ...process.env, LEBENSWELT_WWW: join(daten, "www"), LEBENSWELT_DATEN: join(daten, "addon"), LEBENSWELT_CLAUDE_API: `http://127.0.0.1:${ersatz.address().port}/v1/messages`, LEBENSWELT_CLAUDE_SCHLUESSEL: "probe-schluessel" }
   const pb = spawn(pocketbase, ["serve", "--http", `127.0.0.1:${port}`, "--dir", daten, "--hooksDir", join(ADDON, "pb_hooks"), "--migrationsDir", join(ADDON, "pb_migrations")], { env })
   pb.stdout.on("data", (d) => (protokoll += d))
   pb.stderr.on("data", (d) => (protokoll += d))
@@ -108,6 +146,7 @@ async function main() {
   } catch (e) {
     fehler.push(String(e instanceof Error ? e.message : e))
   } finally {
+    ersatz.close()
     pb.kill("SIGTERM")
     await Promise.race([beendet, new Promise((f) => setTimeout(f, 5000))])
     rmSync(daten, { recursive: true, force: true })
