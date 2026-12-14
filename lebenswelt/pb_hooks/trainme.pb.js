@@ -41,3 +41,37 @@ routerAdd("GET", "/api/lebenswelt/trainme/gesundheit", (e) => {
     return e.json(200, { quelle: "garmin", stand: "", tage: {}, gewicht: null, fehler: String(err) })
   }
 })
+
+// KI-Chat (siehe trainme_chat.js), nur für die Hauptperson: Nachrichten des Tages und Wünsche
+routerAdd("GET", "/api/lebenswelt/trainme/chat", (e) => {
+  const v = require(`${__hooks}/geraete.js`).nurPerson(e)
+  if (!v.ich) return e.json(v.status, v.fehler)
+  const tag = String(e.request.url.query().get("tag") || "")
+  return e.json(200, require(`${__hooks}/trainme_chat.js`).laden(e.app, v.ich, tag))
+})
+
+// Neue Nachricht {tag, text, kontext}: Antwort {antwort, wuensche, nachrichten} oder {fehler}
+routerAdd("POST", "/api/lebenswelt/trainme/chat", (e) => {
+  const v = require(`${__hooks}/geraete.js`).nurPerson(e)
+  if (!v.ich) return e.json(v.status, v.fehler)
+  const r = require(`${__hooks}/trainme_chat.js`).senden(e.app, v.ich, e.requestInfo().body || {})
+  return e.json(r.status, r.json)
+})
+
+// Wünsche aus dem Chat, mit ?offen=1 nur die offenen (für die abendliche Durchsicht)
+routerAdd("GET", "/api/lebenswelt/trainme/wuensche", (e) => {
+  const v = require(`${__hooks}/geraete.js`).nurPerson(e)
+  if (!v.ich) return e.json(v.status, v.fehler)
+  const C = require(`${__hooks}/trainme_chat.js`)
+  if (!C.erlaubt(e.app, v.ich)) return e.json(403, { fehler: "Nur für den Inhaber." })
+  const offen = String(e.request.url.query().get("offen") || "") === "1"
+  return e.json(200, { wuensche: C.wuenscheVon(e.app, v.ich.id, offen) })
+})
+
+// Wunsch ändern {stand?: offen|erledigt|abgelehnt, antwort?}: die Antwort zeigt die App im Chat-Fenster
+routerAdd("PUT", "/api/lebenswelt/trainme/wuensche/{id}", (e) => {
+  const v = require(`${__hooks}/geraete.js`).nurPerson(e)
+  if (!v.ich) return e.json(v.status, v.fehler)
+  const r = require(`${__hooks}/trainme_chat.js`).wunschAendern(e.app, v.ich, e.request.pathValue("id"), e.requestInfo().body || {})
+  return e.json(r.status, r.json)
+})

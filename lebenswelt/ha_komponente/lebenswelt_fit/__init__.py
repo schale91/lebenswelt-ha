@@ -91,7 +91,8 @@ class FitWeiterleitung(HomeAssistantView):
                 params=request.query,
                 data=koerper,
                 headers=kopf,
-                timeout=ClientTimeout(total=30),
+                # Der KI-Chat von TrainMe wartet auf Claude, alles andere antwortet sofort
+                timeout=ClientTimeout(total=90 if pfad == "trainme/chat" else 30),
                 allow_redirects=False,
             ) as antwort:
                 inhalt = await antwort.read()

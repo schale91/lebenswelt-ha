@@ -88,3 +88,17 @@ test("TrainMe darf ins App-Protokoll schreiben, aber nicht lesen, und die eigene
   assert.equal(G.pfadErlaubt("trainme", "/api/lebenswelt/garmin/abgleich", "GET"), false)
   assert.equal(G.pfadErlaubt("trainme", "/api/lebenswelt/app-protokollx", "POST"), false)
 })
+
+test("Tag: dieselbe Übung zweimal am Tag bleibt zweimal erhalten", () => {
+  const schwer = { uebung: "kniebeuge_lh", datum: "2026-12-14", saetze: [{ last: 110, wdh: 5, rir: 3 }] }
+  const leicht = { uebung: "kniebeuge_lh", datum: "2026-12-14", saetze: [{ last: 100, wdh: 8, rir: 3 }] }
+  const neu = { tag: "2026-12-14", zeit: 2, protokoll: [schwer, leicht], erledigt: [] }
+  // neu auf dem Server
+  assert.equal(T.tagZusammen(null, neu).protokoll.length, 2)
+  // der Server hatte schon einen älteren Stand mit nur einem Eintrag: es gilt der neuere mit beiden
+  const alt = { tag: "2026-12-14", zeit: 1, protokoll: [schwer, { uebung: "bankdruecken", datum: "2026-12-14", saetze: [satz] }], erledigt: [] }
+  const z = T.tagZusammen(alt, neu)
+  assert.deepEqual(z.protokoll.map((p) => p.uebung), ["kniebeuge_lh", "kniebeuge_lh", "bankdruecken"])
+  // dasselbe noch einmal hochgeladen: nichts verdoppelt sich
+  assert.equal(T.tagZusammen(z, Object.assign({}, neu, { zeit: 3 })).protokoll.length, 3)
+})
