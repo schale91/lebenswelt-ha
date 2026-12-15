@@ -6,6 +6,7 @@
 - Kanten der Karte dürfen gerichtet sein (`einweg: true`, nur von `von` nach `nach`, für Richtungsfahrbahnen) und für Fußgänger gesperrt (`fuss: false`, für die Autobahn). Zu Fuß und mit dem Rad gilt `einweg` nicht (Gehweg in beide Richtungen, `gehroute`), Kanten mit `fuss: false` fehlen dort. Gibt es in Fahrtrichtung keinen Weg, wird notfalls wie zu Fuß gerechnet. Ohne diese Angaben (ältere App) bleibt alles wie bisher.
 - `projektion` (nächste Kante zu einem Punkt) sucht ab 200 Kanten über ein Raster statt über alle Kanten; Fußwege auf großen Karten damit etwa zehnmal schneller.
 - Keine neue Route; die Fitness-Welt rechnet auf dem Handy mit derselben `simulation.js`.
+- `test/daten/elbe_karte.json` ist neu erzeugt: Die Sperrfläche der Aue reicht jetzt bis z 60 (die App rechnet sie aus demselben Bach wie die Kulisse, statt aus einer eigenen Kopie).
 - Neuer Test `test/wegenetz.test.js`.
 
 ## 0.59.0
