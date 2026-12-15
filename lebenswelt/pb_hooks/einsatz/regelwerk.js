@@ -320,6 +320,10 @@ const ORTE = {
   arbeit_hafen: { name: "Hafen", x: 19, z: 62 },
   arbeit_bauernhof: { name: "Bauernhof", x: 19, z: 62 },
   arbeit_eisdiele: { name: "Eisdiele", x: 19, z: 62 },
+  // Tankstelle am Deich (15.12.2026): drei Stellen auf ihrem Grundstück, die Lage schickt die Stadt mit ihrer Karte
+  tankstelle_zapfsaeule: { name: "Zapfsäule der Tankstelle", x: 19, z: 62 },
+  tankstelle_abfuellplatz: { name: "Abfüllplatz der Tankstelle", x: 19, z: 62 },
+  tankstelle_shop: { name: "Shop der Tankstelle", x: 19, z: 62 },
   hecke_werkstatt: { name: "Hecke an der Werkstatt", x: 40, z: 6 },
   muelltonnen: { name: "Mülltonnen am Markt", x: 12, z: 58 },
   nachbarhaus: { name: "Haus der Nachbarn", x: -30, z: -2 },
@@ -1712,6 +1716,48 @@ const EINSATZARTEN = {
     verfallen_text: "Der Bauleiter hat die Arbeiten von sich aus verschoben.",
   },
 
+  // Tankstelle am Deich (15.12.2026, Detailvorgabe Tankstelle, Abschnitt 9). stadtbau: Die Einsatzart gibt es nur, solange
+  // dieses Gebäude in Elbe Springs fertig steht (Karte der App, Feld stadtbauten; im alten Dorf nie). Sie steht nicht in
+  // der Freischaltreihe, damit jeder Spielstand sie bekommt, egal wie weit er in der Reihe ist: Sobald die Tankstelle steht
+  // und der Vorgänger (freischaltung.nach) übernommen ist, ist sie freigeschaltet und wird im Einsatz-Shop übernommen.
+  b_zapfsaeule: {
+    org: "feuerwehr", name: "Fahrzeugbrand an der Zapfsäule", stichwort: "B PKW", preis: 1400, stadtbau: "tankstelle",
+    freischaltung: { nach: "b_pkw" },
+    orte: ["tankstelle_zapfsaeule"], intervall_min: 4320, ablauf_min: 10, arbeit_min: 18, ziel_eintreffen_min: 8, wachstum: 0.15,
+    // Brennender Kraftstoff: Angriff unter Atemschutz, Schaum gegen die Rückzündung, Riegel zur Säule, danach kühlen
+    mindestens: { personen: 4, qualifikation: { agt: 2 }, geraete: [[{ pressluftatmer: 2 }], [{ fahrzeug_wasser: 1 }, { pfpn_1000: 1, standrohr: 1 }], [{ cm_strahlrohr: 1 }, { c_hohlstrahlrohr: 1 }], [{ c_schlauch_15: 2 }]] },
+    optimal: { personen: 9, einheit: "gruppe", qualifikation: { agt: 4 }, geraete: [[{ schaummittel: 1 }], [{ pulverloescher: 1 }], [{ waermebildkamera: 1 }], [{ atemschutzueberwachung: 1 }], [{ hrt: 2 }]] },
+    psa: { helm: 2, jacke: 2, handschuhe: 1, haube: 1 },
+    regeln: ["einheitsfuehrer", "atemschutz_ueberwachung", "maschinist_pumpe", "brandschutz_sicherstellen"],
+    folge: ["p_absperrung"],
+    text: "Beim Tanken brennt ein Kleinwagen im Motorraum. Der Kassierer hat den Not-Aus gedrückt und mit dem Pulverlöscher angelöscht, die Säule daneben muss gekühlt werden.",
+    verfallen_text: "Das Auto ist ausgebrannt, die Säule ist beschädigt. Die Tankstelle bleibt für Tage geschlossen.",
+  },
+  th_kraftstoff: {
+    org: "feuerwehr", name: "Kraftstoff ausgelaufen an der Tankstelle", stichwort: "TH Öl", preis: 650, stadtbau: "tankstelle",
+    freischaltung: { nach: "th_oelspur" },
+    orte: ["tankstelle_abfuellplatz"], intervall_min: 2880, ablauf_min: 20, arbeit_min: 20, ziel_eintreffen_min: 10,
+    // Absperren, Zündquellen fern, Leck abdichten, Bindemittel streuen und aufnehmen, Rinne und Abscheider kontrollieren
+    mindestens: { personen: 2, geraete: [[{ oelbinder: 4 }], [{ besen_schaufel: 1 }]] },
+    optimal: { personen: 6, einheit: "staffel", geraete: [[{ oelbinder: 8 }], [{ pulverloescher: 1 }], [{ mehrgasmessgeraet: 1 }], [{ leitkegel: 1 }]] },
+    regeln: ["einheitsfuehrer", "brandschutz_sicherstellen"],
+    text: "An einer Zapfsäule ist der Schlauch undicht, Diesel läuft über den Abfüllplatz zur Rinne. Die Säule ist abgeschaltet.",
+    verfallen_text: "Der Pächter hat mit Bindemittel aus dem Eimer gestreut. Der Abscheider muss nun abgepumpt werden.",
+  },
+  p_ueberfall: {
+    org: "polizei", name: "Überfall auf die Tankstelle", stichwort: "Raub", preis: 2400, stadtbau: "tankstelle",
+    freischaltung: { nach: "p_einbruch" },
+    orte: ["tankstelle_shop"], intervall_min: 10080, ablauf_min: 15, arbeit_min: 45, ziel_eintreffen_min: 8,
+    // Meist abends und nachts, wenn nur noch der Nachtschalter offen ist
+    bedingung: { stunden: [20, 21, 22, 23, 0, 1, 2, 3, 4, 5], faktor: 1.5, sonst_faktor: 0.3 },
+    mindestens: { personen: 2 },
+    optimal: { personen: 4, qualifikation: { einsatztraining: 2, spurensicherung: 1 }, geraete: [[{ spurensicherung: 1 }], [{ hrt: 2 }], [{ taschenlampe: 1 }]] },
+    psa: { weste: 1 },
+    regeln: ["eigensicherung_zwei"],
+    text: "Eine Person mit Kapuze hat die Kassiererin bedroht und Geld verlangt, dann ist sie zu Fuß geflüchtet. Die Kassiererin hat den stillen Alarm ausgelöst.",
+    verfallen_text: "Der Täter ist entkommen. Die Kripo wertet morgen das Video aus.",
+  },
+
   // Polizei
   p_ruhestoerung: {
     org: "polizei", name: "Ruhestörung bei den Nachbarn", stichwort: "Ruhestörung", preis: 80, start_polizei: true, harmlos: true,
@@ -2881,7 +2927,7 @@ const REIHE_GUTHABEN_MAX = 3
  */
 const VIERTEL = {
   kirche: { name: "Kirchweg", text: "Kirche, Arztpraxis und der Deichkrug", preis: 6000, ab: 7, alt_ab: 7, orte: ["arbeit_kirche", "arbeit_arztpraxis", "arbeit_diner"] },
-  gewerbe: { name: "Gewerbe", text: "Betriebe, Werkstatt, Bauhof und THW", preis: 6000, ab: 7, alt_ab: 7, orte: ["arbeit_tankstelle", "werkstatt_dorf", "bauhof", "thw_unterkunft"] },
+  gewerbe: { name: "Gewerbe", text: "Betriebe, Werkstatt, Bauhof und THW", preis: 6000, ab: 7, alt_ab: 7, orte: ["arbeit_tankstelle", "werkstatt_dorf", "bauhof", "thw_unterkunft", "tankstelle_zapfsaeule", "tankstelle_abfuellplatz", "tankstelle_shop"] },
   wohnen2: { name: "Wohnviertel 2", text: "sechs weitere Wohnhäuser an der Mittelstraße", preis: 12000, ab: 8, alt_ab: 8, orte: [], wohnhaeuser: 6 },
   freizeit: { name: "Freizeit und Land", text: "Freibad, Bowlingbahn und Bauernhof", preis: 20000, ab: 24, alt_ab: 24, orte: ["arbeit_freibad", "arbeit_bowling", "arbeit_bauernhof"] },
 }
