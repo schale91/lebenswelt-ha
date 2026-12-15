@@ -320,6 +320,10 @@ const ORTE = {
   arbeit_hafen: { name: "Hafen", x: 19, z: 62 },
   arbeit_bauernhof: { name: "Bauernhof", x: 19, z: 62 },
   arbeit_eisdiele: { name: "Eisdiele", x: 19, z: 62 },
+  // Bahnhof (15.12.2026, Lageplan AP 4): Stellen an der Bahnstrecke, die Lage schickt die Stadt mit ihrer Karte
+  bahnhof_gleis: { name: "Gleis am Bahnhof", x: 19, z: 62 },
+  bahnhof_bahnuebergang: { name: "Bahnübergang an der Uferstraße", x: 19, z: 62 },
+  bahnhof_boeschung: { name: "Bahnböschung östlich des Bahnhofs", x: 19, z: 62 },
   hecke_werkstatt: { name: "Hecke an der Werkstatt", x: 40, z: 6 },
   muelltonnen: { name: "Mülltonnen am Markt", x: 12, z: 58 },
   nachbarhaus: { name: "Haus der Nachbarn", x: -30, z: -2 },
@@ -1712,6 +1716,47 @@ const EINSATZARTEN = {
     verfallen_text: "Der Bauleiter hat die Arbeiten von sich aus verschoben.",
   },
 
+  // Bahnhof (15.12.2026, Lageplan AP 4, docs/ELBE_SPRINGS_NEUE_VIERTEL.md im App-Repo, 2.5). viertel: Die Art gibt es
+  // nur in Elbe Springs, solange der Bahnhof erschlossen ist. freigabe: Sperr-Phase, bevor jemand ins Gleis darf
+  // ("sperren": Strecke gesperrt, "erden": dazu Bahnstrom aus und geerdet), siehe BAHN und bahnFreigabe in simulation.js.
+  // ziel_ende_min enthält die übliche Wartezeit auf die Freigabe.
+  b_boeschung: {
+    org: "feuerwehr", name: "Böschungsbrand an der Bahn", stichwort: "B Wald/Fläche", preis: 1300, viertel: "bahnhof", freigabe: "erden",
+    freischaltung: { nach: "b_flaeche" },
+    orte: ["bahnhof_boeschung"], intervall_min: 2880, ablauf_min: 15, arbeit_min: 18, ziel_eintreffen_min: 10, ziel_ende_min: 50, wachstum: 0.08,
+    bedingung: { wetter: ["hitze", "trocken"], monate: [3, 4, 5, 6, 7, 8, 9, 10], sonst_faktor: 0.25 },
+    mindestens: { personen: 4, geraete: [[{ feuerpatsche: 4 }, { loeschrucksack: 2 }, { fahrzeug_wasser: 1, c_schlauch_15: 2, cm_strahlrohr: 1 }]] },
+    optimal: { personen: 9, einheit: "gruppe", geraete: [[{ fahrzeug_wasser: 1 }], [{ loeschrucksack: 2 }], [{ hrt: 2 }]] },
+    psa: { helm: 1, stiefel: 1, handschuhe: 1 },
+    regeln: ["einheitsfuehrer"],
+    text: "Funkenflug eines Güterzugs hat das trockene Gras an der Böschung entzündet. Der Fahrdienstleiter hält die Züge an, gelöscht wird erst, wenn die Oberleitung abgeschaltet und geerdet ist.",
+    verfallen_text: "Die Böschung ist auf hundert Metern abgebrannt, die Strecke war eine Stunde gesperrt.",
+  },
+  p_gleis: {
+    org: "polizei", name: "Personen im Gleis", stichwort: "Personen im Gleis", preis: 1600, viertel: "bahnhof", freigabe: "sperren",
+    freischaltung: { nach: "p_einbruch" },
+    orte: ["bahnhof_gleis"], intervall_min: 2880, ablauf_min: 15, arbeit_min: 25, ziel_eintreffen_min: 10, ziel_ende_min: 40,
+    mindestens: { personen: 2 },
+    optimal: { personen: 4, geraete: [[{ taschenlampe: 1 }], [{ hrt: 2 }]] },
+    psa: { weste: 1 },
+    regeln: ["eigensicherung_zwei"],
+    text: "Ein Lokführer meldet zwei Jugendliche, die neben dem Bahnsteig über die Gleise laufen. Erst wenn die Strecke gesperrt ist, geht die Streife ins Gleis.",
+    verfallen_text: "Die Jugendlichen sind weg. Die Züge fuhren eine halbe Stunde lang nur auf Sicht.",
+  },
+  th_bahnuebergang: {
+    org: "feuerwehr", name: "Pkw am Bahnübergang vom Zug erfasst", stichwort: "TH VU Bahn", preis: 4500, viertel: "bahnhof", freigabe: "erden",
+    freischaltung: { nach: "th_vu" },
+    orte: ["bahnhof_bahnuebergang"], intervall_min: 4320, ablauf_min: 15, arbeit_min: 30, ziel_eintreffen_min: 8, ziel_ende_min: 62,
+    bedingung: { wetter: ["glaette", "schnee", "nass"], faktor: 1.6 },
+    mindestens: { personen: 6, qualifikation: { th: 2, tf: 1 }, geraete: [[{ rettungssatz: 1 }], [{ pulverloescher: 1 }, { fahrzeug_wasser: 1, cm_strahlrohr: 1 }], [{ unterbaumaterial: 1 }]] },
+    optimal: { personen: 9, einheit: "gruppe", qualifikation: { erste_hilfe: 2 }, geraete: [[{ notfallrucksack: 1 }], [{ leitkegel: 1 }, { warnleuchte: 1 }], [{ beleuchtung: 1 }], [{ hrt: 2 }]] },
+    psa: { helm: 2, jacke: 1, handschuhe: 1, th_kleidung: 1 },
+    regeln: ["einheitsfuehrer", "brandschutz_sicherstellen", "verkehrsabsicherung"],
+    folge: ["p_vu_aufnahme", "ab_bergung"],
+    text: "Ein Kleinwagen stand bei geschlossener Schranke im Gleis, der Regionalzug hat ihn mitgeschleift. Die Fahrerin ist eingeklemmt, der Zug steht mit Fahrgästen auf dem Bahnübergang.",
+    verfallen_text: "Die Nachbarwehr hat übernommen. Die Strecke war bis in den Abend gesperrt.",
+  },
+
   // Polizei
   p_ruhestoerung: {
     org: "polizei", name: "Ruhestörung bei den Nachbarn", stichwort: "Ruhestörung", preis: 80, start_polizei: true, harmlos: true,
@@ -2884,7 +2929,57 @@ const VIERTEL = {
   gewerbe: { name: "Gewerbe", text: "Betriebe, Werkstatt, Bauhof und THW", preis: 6000, ab: 7, alt_ab: 7, orte: ["arbeit_tankstelle", "werkstatt_dorf", "bauhof", "thw_unterkunft"] },
   wohnen2: { name: "Wohnviertel 2", text: "sechs weitere Wohnhäuser an der Mittelstraße", preis: 12000, ab: 8, alt_ab: 8, orte: [], wohnhaeuser: 6 },
   freizeit: { name: "Freizeit und Land", text: "Freibad, Bowlingbahn und Bauernhof", preis: 20000, ab: 24, alt_ab: 24, orte: ["arbeit_freibad", "arbeit_bowling", "arbeit_bauernhof"] },
+  // Bahnhof (15.12.2026, Lageplan AP 4): erstes der neuen Viertel, Pflicht-Meilenstein der Reihe bei Stufe 12. Ohne alt_ab:
+  // Alte Stände bekommen es nicht über das Level, sondern über die Reihe (REIHE_FASSUNG).
+  bahnhof: { name: "Bahnhof", text: "Bahnstrecke mit Bahnhof, Vorplatz, Bahnübergang und P+R", preis: 9000, ab: 12, orte: ["bahnhof_gleis", "bahnhof_bahnuebergang", "bahnhof_boeschung"] },
 }
+
+/**
+ * Bahn (15.12.2026, Lageplan AP 4). Die App zeichnet Züge und Schranke nach demselben Fahrplan (app/src/stadt/bahn.ts, ein
+ * Test vergleicht beide). Zeiten in Ortszeit:
+ * - fahrplan.rb: Regionalbahn je Stunde; bue_s ist die Sekunde der Stunde, in der die Spitze den Bahnübergang erreicht.
+ *   Ab Stufe halbstunde_ab_stufe des Bahnhofs (Deko-Stufe der Stadt, Karte viertel_stufen) fährt sie im Halbstundentakt.
+ * - fahrplan.gueter: Güterzüge, bue_s als Sekunde des Tages.
+ * - schranke: Die Halbschranken sind von bue_s - vor_s bis bue_s + nach_s[art] zu (Lichtzeichen, Senken, Zug, Heben).
+ * - Freigabe (Sperr-Phase im Einsatz): Die Leitstelle lässt die Strecke sperren (sperren_min nach dem Alarm), die
+ *   Oberleitung abschalten (abschalten_min) und alarmiert den Notfallmanager (anfahrt_min, mit dem Stützpunkt im
+ *   Stellwerk ab Stufe stuetzpunkt_ab_stufe nur stuetzpunkt_min). Er erdet die Oberleitung (erden_min), sobald er da und
+ *   sie abgeschaltet ist; ab Stufe erden_feuerwehr_ab_stufe hat die Feuerwehr eigene Erdungsstangen und erdet selbst
+ *   (erden_feuerwehr_min nach ihrem Eintreffen). Vorher darf niemand ins Gleis.
+ * - pendler_bis: Wer pendelt, ist mit dem Zug werktags schon um diese Stunde zurück (statt ARBEITSZEIT.bis).
+ */
+const BAHN = {
+  fahrplan: {
+    rb: [
+      { richtung: "ost", bue_s: 13 * 60 + 30 },
+      { richtung: "west", bue_s: 45 * 60 + 40 },
+    ],
+    halbstunde_ab_stufe: 4,
+    gueter: [
+      { richtung: "ost", bue_s: 3 * 3600 + 22 * 60 },
+      { richtung: "west", bue_s: 9 * 3600 + 37 * 60 },
+      { richtung: "ost", bue_s: 14 * 3600 + 3 * 60 },
+      { richtung: "west", bue_s: 19 * 3600 + 51 * 60 },
+      { richtung: "ost", bue_s: 23 * 3600 + 8 * 60 },
+    ],
+  },
+  schranke: { vor_s: 40, nach_s: { rb: 10, gueter: 22 } },
+  sperren_min: 2, // spielwert
+  abschalten_min: 5, // spielwert
+  erden_min: 6, // spielwert
+  erden_feuerwehr_min: 4, // spielwert
+  erden_feuerwehr_ab_stufe: 3,
+  notfallmanager: { name: "Notfallmanager der Bahn", anfahrt_min: 22, stuetzpunkt_min: 8, stuetzpunkt_ab_stufe: 3 }, // spielwert
+  pendler_bis: 16,
+}
+
+/**
+ * Fassung der Freischaltreihe (15.12.2026): Neue Schritte mitten in der Reihe verschieben die Plätze dahinter. Ein Stand
+ * merkt sich die Fassung (s.reihe_fassung, ohne Angabe 1); beim ersten Rechnen mit einer neueren Fassung rechnet
+ * reiheFassung in simulation.js den Zeiger um. REIHE_NEU[f]: Kennungen der Schritte, die mit Fassung f dazukamen.
+ */
+const REIHE_FASSUNG = 2
+const REIHE_NEU = { 2: ["viertel:bahnhof", "b_boeschung", "p_gleis", "th_bahnuebergang"] }
 /** Wohnhäuser im ersten Wohnviertel (app/src/stadt/raster.ts, WOHN_PLAETZE) */
 const WOHNHAEUSER_START = 9
 
@@ -2906,8 +3001,11 @@ const FREISCHALTREIHE_ROH = [
   //    Kraft: Verkehrssicherung, Winterdienst und Abschleppen im Wechsel mit der Feuerwehr. Für den Verkehrsunfall
   //    sechs Feuerwehrleute, für die Schlägerei vier Beamte, für den festgefahrenen LKW eine größere Werkstatt.
   { viertel: "gewerbe" }, { bau: "bauhof", stufe: 1, kraefte: 1 }, "bh_ast", "th_kind_auto", "bh_streuen", "silvester",
-  { bau: "werkstatt", stufe: 1, kraefte: 1 }, "ab_panne", "bma", "ab_graben", { kraefte: "feuerwehr", anzahl: 6 }, "th_vu",
-  { kraefte: "polizei", anzahl: 4 }, "p_schlaegerei", "fr_reanimation", { bau: "werkstatt", stufe: 2, kraefte: 2 }, "ab_lkw", "abc_gas",
+  { bau: "werkstatt", stufe: 1, kraefte: 1 }, "ab_panne", "bma",
+  // 4a. Bahnhof erschließen (15.12.2026, Lageplan AP 4): Böschungsbrand und Personen im Gleis gleich, der Zusammenstoß am
+  //     Bahnübergang nach dem Verkehrsunfall (sechs Feuerwehrleute). Neu in Fassung 2 der Reihe (REIHE_NEU).
+  { viertel: "bahnhof" }, "b_boeschung", "p_gleis", "ab_graben", { kraefte: "feuerwehr", anzahl: 6 }, "th_vu",
+  { kraefte: "polizei", anzahl: 4 }, "p_schlaegerei", "fr_reanimation", "th_bahnuebergang", { bau: "werkstatt", stufe: 2, kraefte: 2 }, "ab_lkw", "abc_gas",
   // 5. Rettungsdienst (früher Level 16): Rettungswache bauen und zwei Kräfte einstellen, vom Krankentransport bis zum
   //    Brustschmerz, dazwischen Feuerwehr und der letzte Polizeieinsatz. Der Zimmerbrand braucht neun Feuerwehrleute.
   //    Sport-Einsätze erst mit dem Trimm-dich-Pfad am Sportplatz.
@@ -3033,6 +3131,9 @@ module.exports = {
   FREISCHALTREIHE,
   REIHE_GUTHABEN_MAX,
   VIERTEL,
+  BAHN,
+  REIHE_FASSUNG,
+  REIHE_NEU,
   WOHNHAEUSER_START,
   RETTUNG,
   WACHDIENST,

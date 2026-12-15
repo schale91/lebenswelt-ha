@@ -64,6 +64,12 @@ function mitKarte(R, k) {
         .map((f) => ({ x0: f.x0, z0: f.z0, x1: f.x1, z1: f.z1 }))
     : R.SPERRFLAECHEN || []
   const lage = elbe && Number.isInteger(k.lage) ? k.lage : elbe ? 1 : 0
+  // Bahnhof (0.62.0): Ausbaustufen der Viertel (Leiter in der App) und Bahnübergänge der Strecke. Eine ältere App schickt
+  // beides nicht: dann Stufe 0 und keine Schranke.
+  const viertelStufen = {}
+  if (elbe && k.viertel_stufen && typeof k.viertel_stufen === "object")
+    for (const [id, n] of Object.entries(k.viertel_stufen)) if (/^[a-z_]+$/.test(id) && Number.isInteger(n) && n >= 0 && n <= 50) viertelStufen[id] = n
+  const bahnuebergaenge = elbe && Array.isArray(k.bahnuebergaenge) ? k.bahnuebergaenge.filter((p) => p && zahl(p.x) && zahl(p.z)).slice(0, 8).map((p) => ({ x: p.x, z: p.z })) : []
   return Object.assign({}, R, {
     EINSATZARTEN: anfahrtZiele(R, lage),
     METER_JE_EINHEIT: elbe && zahl(k.meter_je_einheit) && k.meter_je_einheit > 0 ? k.meter_je_einheit : R.METER_JE_EINHEIT,
@@ -83,6 +89,8 @@ function mitKarte(R, k) {
     SPERRFLAECHEN: sperrflaechen,
     // Lage der Stadt: 2 seit dem Stadtumbau (Wohnviertel unten links, Wache oben links); ältere Karten haben keine
     KARTE_LAGE: lage,
+    VIERTEL_STUFEN: viertelStufen,
+    BAHNUEBERGAENGE: bahnuebergaenge,
     KARTE: elbe ? "elbe" : "privat",
   })
 }

@@ -244,6 +244,8 @@ function reiheIndex(R, id) {
 
 /** Ist der Schritt erledigt? Einsatzart freigeschaltet oder aktiv, Gebäude steht in der Stufe. */
 function schrittErledigt(s, x, R) {
+  // Einsatzarten eines Viertels von Elbe Springs (Bahnhof) gibt es anderswo nicht: dort zählen sie als erledigt
+  if (x.art && R.EINSATZARTEN[x.art] && R.EINSATZARTEN[x.art].viertel && s.welt !== "elbe") return true
   if (x.art) return s.einsatzarten[x.art] !== undefined || s.freigeschaltet.indexOf(x.art) >= 0
   if (x.viertel) return s.welt !== "elbe" || (s.viertel || []).indexOf(x.viertel) >= 0
   if (x.bau && ((s.gebaeude || {})[x.bau] || 0) < x.stufe) return false
@@ -290,6 +292,33 @@ function wartetAufLauf(R, s) {
 }
 
 /**
+ * Fassung der Reihe (15.12.2026, REIHE_FASSUNG im Regelwerk): Kamen seit der Fassung des Stands Schritte mitten in die
+ * Reihe (REIHE_NEU), zeigt der gespeicherte Zeiger auf einen anderen Schritt als gemeint. Umrechnung einmal je Fassung:
+ * Der Zeiger kommt auf den Schritt, der in der alten Reihe als Nächstes dran war; liegen die neuen Schritte direkt davor,
+ * auf den ersten von ihnen (wer genau an der Stelle steht, macht als Nächstes das Neue). Neue Schritte, die damit schon
+ * hinter dem Zeiger liegen, gelten als erreicht: ein Viertel ist dann erschließbar, eine Einsatzart freigeschaltet (sie
+ * lässt sich übernehmen, Einsätze gibt es erst mit ihrem Viertel). Nichtzerstörend, danach ohne Wirkung.
+ */
+function reiheFassung(R, s) {
+  const L = R.FREISCHALTREIHE
+  const ziel = R.REIHE_FASSUNG || 1
+  const alt = Number.isInteger(s.reihe_fassung) ? s.reihe_fassung : 1
+  if (!L || alt >= ziel) {
+    if (L && s.reihe_fassung === undefined) s.reihe_fassung = ziel
+    return
+  }
+  const neu = new Set()
+  for (let f = alt + 1; f <= ziel; f++) for (const id of (R.REIHE_NEU || {})[f] || []) neu.add(id)
+  const altL = L.filter((x) => !neu.has(x.id))
+  const k = Math.max(0, Math.floor(Number(s.reihe) || 0))
+  let i = k < altL.length ? L.findIndex((x) => x.id === altL[k].id) : L.length
+  if (k > 0) while (i > 0 && neu.has(L[i - 1].id)) i--
+  for (const x of L.slice(0, i)) if (neu.has(x.id) && x.art && !x.grosslage && s.freigeschaltet && !(s.einsatzarten || {})[x.art] && s.freigeschaltet.indexOf(x.art) < 0) s.freigeschaltet.push(x.art)
+  s.reihe = i
+  s.reihe_fassung = ziel
+}
+
+/**
  * Zeiger der Reihe weiterschieben: erledigte Schritte überspringen (auch alte Stände, deren Freischaltungen und Gebäude
  * zählen), Guthaben aus gemerkten 5-Sterne-Tagen einlösen, an einem offenen Meilenstein anhalten. Nichtzerstörend und
  * idempotent: ohne Guthaben und ohne neues Gebäude ändert sich nichts. t: Zeitpunkt (für Großlagen).
@@ -299,6 +328,7 @@ function reiheWeiter(R, s, t) {
   if (!L) return
   if (!(s.reihe >= 0)) s.reihe = 0
   s.reihe = Math.floor(s.reihe)
+  reiheFassung(R, s)
   if (!(s.freischalt_guthaben >= 0)) s.freischalt_guthaben = 0
   while (s.reihe < L.length) {
     const x = L[s.reihe]
@@ -1086,11 +1116,19 @@ function ortBewohnt(R, s, ort) {
   )
 }
 
-/** Werktags in der Arbeitszeit (Ortszeit)? */
-function inArbeitszeit(R, t) {
+/** Werktags in der Arbeitszeit (Ortszeit)? bis: anderes Ende (Pendler mit dem Zug) */
+function inArbeitszeit(R, t, bis) {
   const z = ortszeit(t)
   const a = R.ARBEITSZEIT || { tage: [], von: 0, bis: 0 }
-  return a.tage.indexOf(z.wochentag) >= 0 && z.stunde >= a.von && z.stunde < a.bis
+  return a.tage.indexOf(z.wochentag) >= 0 && z.stunde >= a.von && z.stunde < (bis === undefined ? a.bis : bis)
+}
+
+/**
+ * Pendler mit dem Zug (Bahnhof, 15.12.2026): Ist in Elbe Springs der Bahnhof erschlossen, sind Pendler werktags schon
+ * um BAHN.pendler_bis zurück statt am Ende der Arbeitszeit. undefined: wie bisher.
+ */
+function pendlerBis(R, s) {
+  return R.BAHN && s && s.welt === "elbe" && R.VIERTEL && R.VIERTEL.bahnhof && viertelOffen(R, s, "bahnhof") ? R.BAHN.pendler_bis : undefined
 }
 
 /** Hat die Person gerade Schicht? Der Schichtplan wiederholt sich, versetzt je Person. */
@@ -1142,7 +1180,7 @@ function einsatzbereitFuer(R, p, org, t, s) {
     return true
   }
   const b = R.BERUFE[p.beruf] || {}
-  if (b.abwesend && inArbeitszeit(R, t)) return false
+  if (b.abwesend && inArbeitszeit(R, t, pendlerBis(R, s))) return false
   if (b.schichtplan && b.org !== org && inSchicht(R, p, t)) return false
   return true
 }
@@ -1536,6 +1574,15 @@ function orgFrei(R, s, org) {
 function orgDa(R, s, org) {
   const o = R.ORGANISATIONEN && R.ORGANISATIONEN[org]
   return !o || (orgFrei(R, s, org) && (!o.gebaeude || (s.gebaeude || {})[o.gebaeude] !== undefined))
+}
+
+/**
+ * Einsatzarten eines Viertels (Feld viertel, seit dem Bahnhof 15.12.2026) gibt es nur in Elbe Springs und nur, solange
+ * das Viertel erschlossen ist; vorher entsteht kein Einsatz (auch nicht an einem Ersatzort).
+ */
+function artViertelOffen(R, s, art) {
+  if (!art || !art.viertel) return true
+  return s.welt === "elbe" && viertelOffen(R, s, art.viertel)
 }
 
 /** Einsatzarten, die man kauft (keine Folgeeinsätze, Großlagen oder Baustellen-Einsätze): Für sie zählt keine Grenze. */
@@ -2166,6 +2213,113 @@ function tragen(R, art, lager, schon, personen) {
  * Plant den Einsatz: wer rückt mit welchem Fahrzeug aus, wann ist er da, wie lange dauert die Arbeit.
  * Gibt {plan} oder {grund} (warum nicht ausgerückt werden kann) zurück.
  */
+/** Bahnhof (0.62.0): Ausbaustufe des Viertels nach der Leiter der App (Karte viertel_stufen), ohne Angabe 0. */
+function bahnStufe(R) {
+  return (R.VIERTEL_STUFEN && R.VIERTEL_STUFEN.bahnhof) || 0
+}
+
+/** Fährt in dieser Stadt die Bahn? Nur in Elbe Springs mit erschlossenem Viertel Bahnhof. */
+function bahnAktiv(R, s) {
+  return Boolean(R.BAHN && s.welt === "elbe" && R.VIERTEL && R.VIERTEL.bahnhof && viertelOffen(R, s, "bahnhof"))
+}
+
+/**
+ * Zeitfenster (Sekunden des Tages, Ortszeit), in denen die Schranke am Bahnübergang zu ist: vor_s vor bis nach_s nach
+ * jeder Durchfahrt nach Fahrplan. Regionalbahn stündlich, ab Stufe halbstunde_ab_stufe halbstündlich, dazu Güterzüge.
+ * Dieselben Zeiten fährt die App (app/src/stadt/bahn.ts).
+ */
+function schrankenFenster(R) {
+  const B = R.BAHN
+  const S = B.schranke
+  const halb = bahnStufe(R) >= B.fahrplan.halbstunde_ab_stufe
+  const f = []
+  for (let h = 0; h < 24; h++)
+    for (const z of B.fahrplan.rb)
+      for (const plus of halb ? [0, 1800] : [0]) {
+        const t = h * 3600 + ((z.bue_s + plus) % 3600)
+        f.push([t - S.vor_s, t + S.nach_s.rb])
+      }
+  for (const z of B.fahrplan.gueter) f.push([z.bue_s - S.vor_s, z.bue_s + S.nach_s.gueter])
+  return f
+}
+
+/** Ab wann ist die Schranke offen, wenn man um t (ms) am Bahnübergang ankommt? t selbst, wenn sie offen ist. */
+function schrankeOffenAb(R, t) {
+  const f = schrankenFenster(R)
+  const tag = 86400 * 1000
+  let jetzt = t
+  for (let n = 0; n < 6; n++) {
+    const anfang = jetzt - ((jetzt + ortsversatz(jetzt)) % tag)
+    let weiter = false
+    for (const [a, b] of f)
+      for (const d of [-1, 0, 1]) {
+        const von = anfang + (a + d * 86400) * 1000
+        const bis = anfang + (b + d * 86400) * 1000
+        if (jetzt >= von && jetzt < bis) {
+          jetzt = bis
+          weiter = true
+        }
+      }
+    if (!weiter) break
+  }
+  return jetzt
+}
+
+/**
+ * Kreuzt eine Route die Bahn an einem Bahnübergang (Karte bahnuebergaenge)? Anteil des Wegs bis dorthin (0..1) oder null.
+ * Gezählt wird nur, wer über das Gleis fährt; wer nur bis an den Übergang kommt, wartet nicht.
+ */
+function bahnKreuzung(R, punkte) {
+  const bue = R.BAHNUEBERGAENGE || []
+  if (!bue.length || punkte.length < 2) return null
+  let gesamt = 0
+  for (let i = 1; i < punkte.length; i++) gesamt += luftlinie(punkte[i - 1], punkte[i])
+  if (gesamt <= 0) return null
+  const seite = (p, b) => (p.z < b.z - 1e-9 ? -1 : p.z > b.z + 1e-9 ? 1 : 0)
+  let bis = 0
+  for (let i = 1; i < punkte.length; i++) {
+    const p = punkte[i - 1]
+    const q = punkte[i]
+    const l = luftlinie(p, q)
+    for (const b of bue) {
+      const sp = seite(p, b)
+      if (!sp || seite(q, b) === sp) continue
+      const t = (b.z - p.z) / (q.z - p.z)
+      const x = p.x + (q.x - p.x) * t
+      // Über das Gleis: Danach liegt die Route auf der anderen Seite (ein Knoten genau auf dem Gleis zählt mit)
+      if (Math.abs(x - b.x) <= 1.2 && punkte.slice(i).some((r) => seite(r, b) === -sp)) return (bis + l * t) / gesamt
+    }
+    bis += l
+  }
+  return null
+}
+
+/**
+ * Freigabe-Phase an der Bahn (art.freigabe): Erst wenn die Strecke gesperrt ist (sperren) oder der Bahnstrom aus und
+ * geerdet ist (erden), darf gearbeitet werden. Erden macht der Notfallmanager der Bahn (Anfahrt, ab Stufe 3 vom
+ * Stützpunkt im Stellwerk); ab erden_feuerwehr_ab_stufe hat die Feuerwehr eigene Erdungsausrüstung und erdet selbst,
+ * sobald abgeschaltet ist und sie da ist. Gibt die Zeiten zurück oder null.
+ */
+function bahnFreigabe(R, s, art, alarm, eintreffen) {
+  const B = R.BAHN
+  if (!art.freigabe || !B) return null
+  if (art.freigabe === "sperren") return { art: "sperren", frei: alarm + B.sperren_min * MIN, durch: "fahrdienstleitung", text: "Warten auf die Freigabe: Strecke gesperrt" }
+  const stufe = bahnStufe(R)
+  const N = B.notfallmanager
+  const notfallmanager = alarm + (stufe >= N.stuetzpunkt_ab_stufe ? N.stuetzpunkt_min : N.anfahrt_min) * MIN
+  const abgeschaltet = alarm + B.abschalten_min * MIN
+  let frei = Math.max(abgeschaltet, notfallmanager) + B.erden_min * MIN
+  let durch = "notfallmanager"
+  if (art.org === "feuerwehr" && stufe >= B.erden_feuerwehr_ab_stufe) {
+    const selbst = Math.max(abgeschaltet, eintreffen) + B.erden_feuerwehr_min * MIN
+    if (selbst < frei) {
+      frei = selbst
+      durch = "feuerwehr"
+    }
+  }
+  return { art: "erden", abgeschaltet, notfallmanager, frei, durch, text: "Warten auf die Freigabe: Bahnstrom aus und geerdet" }
+}
+
 function plane(R, s, e, alarm, umwelt) {
   const art = R.EINSATZARTEN[e.art]
   const org = art.org
@@ -2211,6 +2365,8 @@ function plane(R, s, e, alarm, umwelt) {
   const behelfAus = org === "feuerwehr" && behelfAktiv(R, s, "geraetehaus", alarm) ? R.BAU.behelf.ausruecken_s : 0
   const ausruecken = Math.max(0, R.ZEITEN.ausruecken_s + ausbauEffekt(R, s, "ausruecken_s") + (org === "rettungsdienst" ? ausbauEffekt(R, s, "rd_ausruecken_s") : 0) + behelfAus) * 1000
   const amWeg = baustellenAmWeg(R, s, [basis, ort], alarm).concat(sperrungenAmWeg(R, s, [basis, ort], alarm, e.id)).slice(0, 2)
+  // Bahnübergang auf dem Weg (Bahnhof, 0.62.0): Anteil der Strecke bis zur Schranke, sonst null
+  const bahnUe = bahnAktiv(R, s) ? bahnKreuzung(R, strassenroute(R, basis, ort)) : null
   // Gerätewart, der beim Alarm umpacken kann (nur Feuerwehr)
   const gw = org === "feuerwehr" && s.geraetewart ? gwAmAlarm(R, s, alarm) : null
   const mind = art.mindestens || {}
@@ -2240,6 +2396,7 @@ function plane(R, s, e, alarm, umwelt) {
     if (k.bauVerzug) faktoren.push({ grund: "baustelle", sekunden: Math.round(k.bauVerzug / 1000), text: "Hindernis an der Strecke (" + amWeg.map((b) => b.name).join(", ") + ")" })
     if (behelfAus) faktoren.push({ grund: "behelf", sekunden: behelfAus + R.BAU.behelf.umziehen_s, text: "Behelfsbetrieb wegen Umbau am Gerätehaus" })
     if (k.umpacken && k.umpacken.verzug_s > 0) faktoren.push({ grund: "umpacken", sekunden: k.umpacken.verzug_s, text: umpackText(R, s, k.umpacken) })
+    if (k.schranke) faktoren.push({ grund: "schranke", sekunden: Math.round(k.schranke / 1000), text: "Geschlossene Schranke am Bahnübergang" })
     merke("personen", Math.pow(Math.max(1, (opt.personen || vorhanden) / vorhanden), 0.5), vorhanden + " von optimal " + (opt.personen || vorhanden) + " Einsatzkräften")
     // Warnung der Bevölkerung: Wer die Sirene hört, ist schon draußen, wenn geräumt wird (bei Stromausfall nur mit Akku)
     if (art.warnung && R.SIRENEN) {
@@ -2303,8 +2460,12 @@ function plane(R, s, e, alarm, umwelt) {
       arbeit = Rt.verpflegung_ab_min + (arbeit - Rt.verpflegung_ab_min) * Rt.verpflegung_faktor
       faktoren.push({ grund: "verpflegung", faktor: Math.round((arbeit / vorher) * 100) / 100, text: "Verpflegung durch das DRK" })
     }
-    const arbeitEnde = k.eintreffen + Math.round(arbeit * MIN) + Math.round(wasserMin * MIN)
-    return { faktoren, sperren, wasser, wasserMin, verzugMin, arbeitEnde }
+    // Freigabe an der Bahn: Gearbeitet wird erst, wenn die Strecke gesperrt oder der Bahnstrom aus und geerdet ist
+    const freigabe = bahnFreigabe(R, s, art, alarm, k.eintreffen)
+    const warten = freigabe ? Math.max(0, freigabe.frei - k.eintreffen) : 0
+    if (warten >= 1000) faktoren.push({ grund: "freigabe", sekunden: Math.round(warten / 1000), text: freigabe.text })
+    const arbeitEnde = Math.max(k.eintreffen, freigabe ? freigabe.frei : 0) + Math.round(arbeit * MIN) + Math.round(wasserMin * MIN)
+    return { faktoren, sperren, wasser, wasserMin, verzugMin, arbeitEnde, freigabe }
   }
 
   // Beladung je Fahrzeug nur einmal je Planung (ohne Geräte in der Pflege)
@@ -2400,9 +2561,16 @@ function plane(R, s, e, alarm, umwelt) {
       if (dunkel(R, abfahrt)) fussFaktor *= 1 + (R.ZEITEN.nacht_zu_fuss - 1) * (1 - licht(R, bestand, leute.length, te))
     }
     const bauVerzug = amWeg.length * (zuFuss ? R.BAU.verkehr.zu_fuss_s : R.BAU.verkehr.fahrzeug_s) * 1000
-    const fahrzeit = Math.round(((weg * R.METER_JE_EINHEIT) / (tempo * wf)) * zf * fussFaktor * 1000) + bauVerzug
+    const roh = Math.round(((weg * R.METER_JE_EINHEIT) / (tempo * wf)) * zf * fussFaktor * 1000) + bauVerzug
+    // Am Bahnübergang: Ist die Schranke zu, wenn sie dort ankommen, warten sie bis zum Öffnen
+    let schranke = 0
+    if (bahnUe !== null) {
+      const an = abfahrt + Math.round(roh * bahnUe)
+      schranke = schrankeOffenAb(R, an) - an
+    }
+    const fahrzeit = roh + schranke
     const eintreffen = abfahrt + fahrzeit
-    const kandidat = { auswahl, motor, trupp, leute, bestand, mit, abfahrt, fahrzeit, eintreffen, te, fussFaktor, bauVerzug }
+    const kandidat = { auswahl, motor, trupp, leute, bestand, mit, abfahrt, fahrzeit, eintreffen, te, fussFaktor, bauVerzug, schranke }
     if (umpacken) kandidat.umpacken = umpacken
     kandidat.arbeit = arbeitFuer(kandidat)
     kandidaten.push(kandidat)
@@ -2454,7 +2622,7 @@ function plane(R, s, e, alarm, umwelt) {
   }
   if (!bester) return externerPlan(R, s, e, alarm) || { grund: naechsterGrund || "Keine passende Ausrüstung." }
 
-  const { faktoren, sperren, wasser, wasserMin, verzugMin, arbeitEnde } = bester.arbeit
+  const { faktoren, sperren, wasser, wasserMin, verzugMin, arbeitEnde, freigabe } = bester.arbeit
   let zurueck = arbeitEnde + Math.round(bester.fahrzeit * R.ZEITEN.rueckfahrt_faktor / R.ZEITEN.sonderrechte_tempo)
   // Rettungsdienst: Transport ins Krankenhaus, Übergabe, Rückfahrt, danach Wiederherstellung
   let transport = null
@@ -2522,6 +2690,13 @@ function plane(R, s, e, alarm, umwelt) {
       gesperrt: sperren,
       vergeblich,
     },
+  }
+  // Freigabe an der Bahn: Zeiten fürs Lagebild (gesperrt, abgeschaltet, Notfallmanager da, frei, wer geerdet hat)
+  if (freigabe) {
+    const f = { art: freigabe.art, frei: freigabe.frei, durch: freigabe.durch, warten_s: Math.max(0, Math.round((freigabe.frei - bester.eintreffen) / 1000)) }
+    if (freigabe.abgeschaltet) f.abgeschaltet = freigabe.abgeschaltet
+    if (freigabe.notfallmanager) f.notfallmanager = freigabe.notfallmanager
+    ergebnis.plan.freigabe = f
   }
   // Der Gerätewart hat umgepackt (wird beim Alarmieren ausgeführt, belege)
   if (bester.umpacken) ergebnis.plan.umgepackt = bester.umpacken
@@ -3333,7 +3508,7 @@ function fortschreiben(stand, bis, umwelt, R) {
       const r = zufall(s.zufall + ":" + ev.id + ":" + st.nr)
       // Mit echten Pegeldaten kommen Hochwasser-Einsätze nur in einer passenden Lage, dann ohne Monatsbedingung
       const pegelF = art.pegel_min && R.PEGEL && s.pegel ? (pegelReicht(R, s, art.pegel_min) ? 1 : 0) : null
-      let f = artLevelReicht(R, s, art) && !pausiert(s, art) && !art.muellabfuhr ? (pegelF !== null ? pegelF : bedingungFaktor(art, ev.t, wetter(ev.t))) : 0
+      let f = artLevelReicht(R, s, art) && !pausiert(s, art) && !art.muellabfuhr && artViertelOffen(R, s, art) ? (pegelF !== null ? pegelF : bedingungFaktor(art, ev.t, wetter(ev.t))) : 0
       // Großlagen kommen öfter, wenn die Zusammenarbeit gut ist
       if (art.grosslage && R.GROSSLAGE) {
         const z = s.zusammenarbeit || []
@@ -4255,6 +4430,7 @@ function kaufe(stand, auftrag, jetzt, R) {
     if (s.einsatzarten[id]) return fehler("Schon gekauft.")
     if (s.freigeschaltet.indexOf(id) < 0) return fehler("Noch nicht freigeschaltet. Das bringt der nächste 5-Sterne-Tag (Tagesdurchschnitt ab 4,9).")
     for (const [g, st] of Object.entries(a.braucht_gebaeude || {})) if ((s.gebaeude[g] || 0) < st) return fehler("Dafür braucht es " + R.GEBAEUDE[g][st].name + ".")
+    if (!artViertelOffen(R, s, a)) return fehler(s.welt === "elbe" ? "Das gibt es erst mit dem Viertel " + R.VIERTEL[a.viertel].name + ". Erst das Viertel erschließen." : "Das gibt es nur in Elbe Springs.")
     // Kostenlos seit 16.11.2026: freigeschaltet heißt übernehmen, ohne Münzen
     roh = R.EINSATZARTEN_KOSTENLOS ? 0 : a.preis
     aktiviereArt(R, s, id, jetzt)
@@ -4919,5 +5095,5 @@ module.exports = {
   muellautoPunkt,
   pegelReicht,
   // für Tests
-  _intern: { mitgliederPlatz, feuerwehrZahl, platzStufe, feuerwehrVoll, verkaufBasis, verkaufFelder, austrittSperre, austreten, imEinsatzGebunden, stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, neuesteFreigabe, wartetAufLauf, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, gehroute, netz, projektion, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, feiertag, ladenZu, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
+  _intern: { mitgliederPlatz, feuerwehrZahl, platzStufe, feuerwehrVoll, verkaufBasis, verkaufFelder, austrittSperre, austreten, imEinsatzGebunden, stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, neuesteFreigabe, wartetAufLauf, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, gehroute, netz, projektion, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, feiertag, ladenZu, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg, reiheFassung, artViertelOffen, pendlerBis, bahnStufe, bahnAktiv, schrankenFenster, schrankeOffenAb, bahnKreuzung, bahnFreigabe },
 }
