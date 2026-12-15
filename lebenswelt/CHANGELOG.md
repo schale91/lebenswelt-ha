@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.61.0
+
+- Einsatzspiel, Wegenetz für Trassen (Elbe Springs, Lageplan AP 3, 15.12.2026): `netz()` in `simulation.js` rechnet die kürzesten Wege nicht mehr alle auf einmal (Floyd-Warshall, n³), sondern je Startknoten, wenn er gebraucht wird (Dijkstra mit Halde), und merkt sich die Zeile. Gleiche Längen wie bisher; bei zwei gleich langen Wegen kann die gezeichnete Route jetzt die andere sein. Gemessen in Node (erste Anfrage, die bisher das ganze Netz rechnete): Karte „voll“ mit 147 Knoten 2 bis 3 ms statt 37 ms, Raster mit 600 Knoten 1,4 ms statt 431 ms, mit 1200 Knoten 7 ms statt 4,0 s.
+- Kanten der Karte dürfen gerichtet sein (`einweg: true`, nur von `von` nach `nach`, für Richtungsfahrbahnen) und für Fußgänger gesperrt (`fuss: false`, für die Autobahn). Zu Fuß und mit dem Rad gilt `einweg` nicht (Gehweg in beide Richtungen, `gehroute`), Kanten mit `fuss: false` fehlen dort. Gibt es in Fahrtrichtung keinen Weg, wird notfalls wie zu Fuß gerechnet. Ohne diese Angaben (ältere App) bleibt alles wie bisher.
+- `projektion` (nächste Kante zu einem Punkt) sucht ab 200 Kanten über ein Raster statt über alle Kanten; Fußwege auf großen Karten damit etwa zehnmal schneller.
+- Keine neue Route; die Fitness-Welt rechnet auf dem Handy mit derselben `simulation.js`.
+- Neuer Test `test/wegenetz.test.js`.
+
 ## 0.59.0
 
 - KI-Chat in TrainMe (Wunsch von Alex, 14.12.2026), nur für die Hauptperson, nicht in der Fitness-Welt. Neue Option `claude_schluessel` (API-Schlüssel der Anthropic-API). `pb_hooks/trainme_chat.js`: eine Anfrage je Nachricht an Claude Opus 5.5 (adaptives Denken, Aufwand niedrig, Antwort als festes JSON mit `antwort` und `wuensche`, Ausweichmodell bei Ablehnung durch die Sicherheitsfilter). Verlauf je Tag als Dokument `trainme_chat`/`JJJJ-MM-TT` (Nachrichten der API unverändert, nur angehängt), Wünsche als `trainme_wunsch` mit `stand` und `antwort` für die abendliche Durchsicht durch Claude Code. Der Chat ändert nichts am Plan oder an der App.
