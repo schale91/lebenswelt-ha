@@ -1,5 +1,15 @@
 # Änderungen
 
+## 0.62.0
+
+- Einsatzspiel, Bahnhof (Elbe Springs, Lageplan AP 4, 15.12.2026): neues Viertel `bahnhof` (`VIERTEL.bahnhof`, Preis 9000, ab Stufe 12) mit den Orten `bahnhof_gleis`, `bahnhof_bahnuebergang` und `bahnhof_boeschung` und drei Einsatzarten, die es nur in Elbe Springs und erst mit dem Viertel gibt (`viertel: "bahnhof"`): Böschungsbrand am Bahndamm (`b_boeschung`), Personen im Gleis (`p_gleis`) und Unfall am Bahnübergang (`th_bahnuebergang`, bei Glätte, Schnee und Nässe häufiger, mit Unfallaufnahme und Bergung als Folge). In anderen Welten zählen sie in der Freischaltreihe als erledigt; Kaufen ohne Viertel lehnt der Server mit einem Hinweis ab.
+- Freischaltreihe, Fassung 2: `viertel:bahnhof`, `b_boeschung`, `p_gleis` und `th_bahnuebergang` stehen in der Reihe (Schritte 39, 40, 41 und 48 von jetzt 102). `reiheWeiter` rechnet gespeicherte Zeiger der Fassung 1 um, sodass niemand Schritte verliert oder doppelt macht; Einsatzarten, die vor dem Zeiger neu eingefügt sind, werden gleich freigeschaltet.
+- Freigabe-Phase an den Gleisen (`BAHN` im Regelwerk): Gearbeitet wird erst, wenn die Strecke gesperrt ist (Personen im Gleis, 2 Minuten) bzw. der Bahnstrom aus und geerdet ist (5 Minuten Abschalten, dann Erden durch den Notfallmanager der Bahn mit 22 Minuten Anfahrt; ab Stufe 3 des Viertels mit Stützpunkt im Stellwerk 8 Minuten und die Feuerwehr erdet selbst). Der Plan zeigt das als Faktor `freigabe` und `plan.freigabe {art, frei, durch, warten_s, abgeschaltet?, notfallmanager?}`; die Arbeit beginnt bei `max(eintreffen, frei)`.
+- Fahrplan wie in der App (`BAHN.fahrplan`): Regionalbahn stündlich in beide Richtungen, ab Stufe 4 halbstündlich, fünf Güterzüge am Tag. Führt die Anfahrt über den Bahnübergang (`bahnuebergaenge` in der Karte) und ist die Schranke bei der Ankunft dort zu, wartet das Fahrzeug bis zur Öffnung (Faktor `schranke`). Neu in der Karte: `viertel_stufen` (nur Elbe Springs, ganze Zahlen) und `bahnuebergaenge` (höchstens 8).
+- Pendler: Sobald der Bahnhof steht, sind Einwohner mit Arbeit werktags mit dem Zug schon um 16 Uhr zurück statt am Ende der Arbeitszeit (`BAHN.pendler_bis`) und ab dann wieder einsatzbereit.
+- Keine neue Route; die Fitness-Welt rechnet auf dem Handy mit derselben `simulation.js` und `karte.js`.
+- `test/daten/elbe_karte.json` ist neu erzeugt (die drei neuen Orte). Neuer Test `test/bahnhof.test.js`.
+
 ## 0.61.0
 
 - Einsatzspiel, Wegenetz für Trassen (Elbe Springs, Lageplan AP 3, 15.12.2026): `netz()` in `simulation.js` rechnet die kürzesten Wege nicht mehr alle auf einmal (Floyd-Warshall, n³), sondern je Startknoten, wenn er gebraucht wird (Dijkstra mit Halde), und merkt sich die Zeile. Gleiche Längen wie bisher; bei zwei gleich langen Wegen kann die gezeichnete Route jetzt die andere sein. Gemessen in Node (erste Anfrage, die bisher das ganze Netz rechnete): Karte „voll“ mit 147 Knoten 2 bis 3 ms statt 37 ms, Raster mit 600 Knoten 1,4 ms statt 431 ms, mit 1200 Knoten 7 ms statt 4,0 s.
