@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.60.0
+
+- KI-Chat in TrainMe ändert die laufende Einheit (Wunsch von Alex, 15.12.2026): Die Antwort hat zusätzlich `aenderungen` (höchstens 8) mit `art` (`tauschen`, `vorgabe`, `weglassen`, `hinzufuegen`), `stelle` (Nummer in der Übungsliste des Tages), `uebung` (ID aus der Liste der App) und den Vorgaben `saetze`, `wdh_von`, `wdh_bis`, `sekunden`, `rir`. Der Server prüft Arten und Grenzen (`aenderungenGueltig`), ob Stelle und Übung existieren prüft die App. Neue Regeln im Systemtext: nur heute, nur trainingswissenschaftlich vertretbar, dauerhafte Planänderungen bleiben Wünsche. Kontext der App um `uebungen` und `auswahl` erweitert (`KONTEXT_MAX` 12000), Aufwand jetzt `medium`.
+- Claude-Schlüssel aus TrainMe: `PUT /api/lebenswelt/trainme/chat/schluessel` `{schluessel}` prüft die Form (`sk-ant-…`) und bei Anthropic (`GET /v1/models`, 401/403 lehnt ab), speichert ihn als Dokument `trainme_geheim`/`claude` beim Inhaber und gibt ihn nie zurück. `DELETE` entfernt ihn. Er hat Vorrang vor der Option `claude_schluessel`; `GET /api/lebenswelt/trainme/chat` meldet `quelle`.
+- Tests in `test/trainme_chat.test.js`, Startprobe um Schlüssel und Änderung erweitert.
+
 ## 0.59.0
 
 - KI-Chat in TrainMe (Wunsch von Alex, 14.12.2026), nur für die Hauptperson, nicht in der Fitness-Welt. Neue Option `claude_schluessel` (API-Schlüssel der Anthropic-API). `pb_hooks/trainme_chat.js`: eine Anfrage je Nachricht an Claude Opus 5.5 (adaptives Denken, Aufwand niedrig, Antwort als festes JSON mit `antwort` und `wuensche`, Ausweichmodell bei Ablehnung durch die Sicherheitsfilter). Verlauf je Tag als Dokument `trainme_chat`/`JJJJ-MM-TT` (Nachrichten der API unverändert, nur angehängt), Wünsche als `trainme_wunsch` mit `stand` und `antwort` für die abendliche Durchsicht durch Claude Code. Der Chat ändert nichts am Plan oder an der App.
