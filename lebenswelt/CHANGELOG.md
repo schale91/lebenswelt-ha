@@ -1,6 +1,6 @@
 # Änderungen
 
-## 0.61.0
+## 0.62.0
 
 - Einsatzspiel, Wegenetz für Trassen (Elbe Springs, Lageplan AP 3, 15.12.2026): `netz()` in `simulation.js` rechnet die kürzesten Wege nicht mehr alle auf einmal (Floyd-Warshall, n³), sondern je Startknoten, wenn er gebraucht wird (Dijkstra mit Halde), und merkt sich die Zeile. Gleiche Längen wie bisher; bei zwei gleich langen Wegen kann die gezeichnete Route jetzt die andere sein. Gemessen in Node (erste Anfrage, die bisher das ganze Netz rechnete): Karte „voll“ mit 147 Knoten 2 bis 3 ms statt 37 ms, Raster mit 600 Knoten 1,4 ms statt 431 ms, mit 1200 Knoten 7 ms statt 4,0 s.
 - Kanten der Karte dürfen gerichtet sein (`einweg: true`, nur von `von` nach `nach`, für Richtungsfahrbahnen) und für Fußgänger gesperrt (`fuss: false`, für die Autobahn). Zu Fuß und mit dem Rad gilt `einweg` nicht (Gehweg in beide Richtungen, `gehroute`), Kanten mit `fuss: false` fehlen dort. Gibt es in Fahrtrichtung keinen Weg, wird notfalls wie zu Fuß gerechnet. Ohne diese Angaben (ältere App) bleibt alles wie bisher.
@@ -8,6 +8,12 @@
 - Keine neue Route; die Fitness-Welt rechnet auf dem Handy mit derselben `simulation.js`.
 - `test/daten/elbe_karte.json` ist neu erzeugt: Die Sperrfläche der Aue reicht jetzt bis z 60 (die App rechnet sie aus demselben Bach wie die Kulisse, statt aus einer eigenen Kopie).
 - Neuer Test `test/wegenetz.test.js`.
+
+## 0.60.0
+
+- KI-Chat in TrainMe ändert die laufende Einheit (Wunsch von Alex, 15.12.2026): Die Antwort hat zusätzlich `aenderungen` (höchstens 8) mit `art` (`tauschen`, `vorgabe`, `weglassen`, `hinzufuegen`), `stelle` (Nummer in der Übungsliste des Tages), `uebung` (ID aus der Liste der App) und den Vorgaben `saetze`, `wdh_von`, `wdh_bis`, `sekunden`, `rir`. Der Server prüft Arten und Grenzen (`aenderungenGueltig`), ob Stelle und Übung existieren prüft die App. Neue Regeln im Systemtext: nur heute, nur trainingswissenschaftlich vertretbar, dauerhafte Planänderungen bleiben Wünsche. Kontext der App um `uebungen` und `auswahl` erweitert (`KONTEXT_MAX` 12000), Aufwand jetzt `medium`.
+- Claude-Schlüssel aus TrainMe: `PUT /api/lebenswelt/trainme/chat/schluessel` `{schluessel}` prüft die Form (`sk-ant-…`) und bei Anthropic (`GET /v1/models`, 401/403 lehnt ab), speichert ihn als Dokument `trainme_geheim`/`claude` beim Inhaber und gibt ihn nie zurück. `DELETE` entfernt ihn. Er hat Vorrang vor der Option `claude_schluessel`; `GET /api/lebenswelt/trainme/chat` meldet `quelle`.
+- Tests in `test/trainme_chat.test.js`, Startprobe um Schlüssel und Änderung erweitert.
 
 ## 0.59.0
 
