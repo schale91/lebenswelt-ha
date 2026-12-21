@@ -15,7 +15,7 @@ Speichert die Daten der Lebenswelt-App in Home Assistant. Technisch ist das [Poc
 | `fitness_personen` | HA-Benutzer-IDs oder Anmeldenamen, die nur die Fitness-Welt bekommen (siehe unten). Leer = niemand. |
 | `ais_schluessel` | API-Schlüssel von aisstream.io für den Schiffsverkehr auf der Elbe. Leer = kein Schiffsverkehr. |
 | `ha_benachrichtigung` | notify-Dienst der Home-Assistant-App auf deinem Handy (z. B. `mobile_app_alex_handy`). Wünsche zur Freigabe, Nilo-Spaziergänge und LKA-Wiedervorlagen kommen dann auch ohne Firebase an. Leer = aus. |
-| `claude_schluessel` | API-Schlüssel der Anthropic-API für den KI-Chat in TrainMe (siehe unten). Leer = Chat aus. |
+| `claude_schluessel` | API-Schlüssel der Anthropic-API für den KI-Chat in TrainMe (siehe unten). Einfacher: direkt in TrainMe unter Profil eintragen, der hat Vorrang. Leer und nichts in TrainMe = Chat aus. |
 | `ais_radius_km` | Umkreis um das Zuhause (`zone.home`) für den Schiffsverkehr in km, Standard 5. |
 | `garmin_sensor` | Sensor mit den letzten Garmin-Aktivitäten. |
 | `wetter_entitaet` | Wetter-Entität für das Einsatzspiel (Standard `weather.forecast_home`). |
@@ -78,17 +78,17 @@ Routen: `GET`/`PUT /api/lebenswelt/trainme`, `GET /api/lebenswelt/trainme/kraftb
 
 ## KI-Chat in TrainMe
 
-Im Training hat TrainMe ein Chat-Fenster: Fragen zur Übung beantworten, Wünsche an die App oder den Plan aufnehmen. Nur für die Hauptperson (Option `person`), nicht in der Fitness-Welt. Der Chat ändert selbst nichts. Wünsche landen als Dokumente `trainme_wunsch` und werden abends von Claude Code gesichtet; Planwünsche erst nach wissenschaftlicher Prüfung.
+Im Training hat TrainMe ein Chat-Fenster: Fragen zur Übung beantworten, die laufende Einheit sofort ändern (Übung tauschen, Sätze, Wiederholungen, Sekunden oder Reserve anpassen, eine Übung weglassen oder hinzufügen; in der App rückgängig zu machen) und Wünsche an die App oder den Plan aufnehmen. Nur für die Hauptperson (Option `person`), nicht in der Fitness-Welt. An künftigen Tagen und an der App ändert der Chat nichts: Wünsche landen als Dokumente `trainme_wunsch` und werden abends von Claude Code gesichtet; Planwünsche erst nach wissenschaftlicher Prüfung.
 
 Einrichtung:
 
 1. In der [Claude Console](https://platform.claude.com) einen API-Schlüssel anlegen (Abrechnung nach Verbrauch über das eigene Konto).
-2. Hier unter Konfiguration als `claude_schluessel` eintragen und speichern. Der Schlüssel bleibt auf dem Server; die App bekommt ihn nie.
+2. In TrainMe unter Profil, Gruppe App, „Chat mit Claude“ einfügen und speichern. Die Datenbank prüft ihn bei Anthropic und speichert ihn beim Inhaber (Dokument `trainme_geheim`/`claude`); die App bekommt ihn nie zurück. Alternativ hier unter Konfiguration als `claude_schluessel`; ein Schlüssel aus TrainMe hat Vorrang.
 3. Für die TrainMe-APK auf dem Handy: Home Assistant einmal neu starten, damit die Weiterleitung `lebenswelt_fit` auf den Chat länger als 30 Sekunden wartet.
 
-Die Datenbank schickt je Nachricht den Text, den Verlauf des Tages und eine kurze Lage aus der App (Datum, Einheit, aktuelle Übung, Satz, heutiger Plan) an die Anthropic-API, Modell Claude Opus 5.5. Höchstens 40 Nachrichten am Tag.
+Die Datenbank schickt je Nachricht den Text, den Verlauf des Tages und eine Lage aus der App (Datum, Einheit, aktuelle Übung, Satz, heutiger Plan, die Übungen des Tages mit Vorgaben und die an diesem Ort möglichen Übungen) an die Anthropic-API, Modell Claude Opus 5.5. Höchstens 40 Nachrichten am Tag.
 
-Routen: `GET /api/lebenswelt/trainme/chat?tag=JJJJ-MM-TT` (`verfuegbar`, `eingerichtet`, `nachrichten`, `wuensche`), `POST /api/lebenswelt/trainme/chat` `{tag, text, kontext}` (`antwort`, `wuensche`, `nachrichten`), `GET /api/lebenswelt/trainme/wuensche?offen=1`, `PUT /api/lebenswelt/trainme/wuensche/{id}` `{stand: offen|erledigt|abgelehnt, antwort}`.
+Routen: `GET /api/lebenswelt/trainme/chat?tag=JJJJ-MM-TT` (`verfuegbar`, `eingerichtet`, `quelle`: `app`/`konfiguration`, `nachrichten`, `wuensche`), `POST /api/lebenswelt/trainme/chat` `{tag, text, kontext}` (`antwort`, `aenderungen`, `wuensche`, `nachrichten`), `PUT`/`DELETE /api/lebenswelt/trainme/chat/schluessel` `{schluessel}`, `GET /api/lebenswelt/trainme/wuensche?offen=1`, `PUT /api/lebenswelt/trainme/wuensche/{id}` `{stand: offen|erledigt|abgelehnt, antwort}`.
 
 ## Schiffsverkehr auf der Elbe
 

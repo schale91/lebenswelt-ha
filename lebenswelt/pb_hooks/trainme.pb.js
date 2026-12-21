@@ -50,11 +50,27 @@ routerAdd("GET", "/api/lebenswelt/trainme/chat", (e) => {
   return e.json(200, require(`${__hooks}/trainme_chat.js`).laden(e.app, v.ich, tag))
 })
 
-// Neue Nachricht {tag, text, kontext}: Antwort {antwort, wuensche, nachrichten} oder {fehler}
+// Neue Nachricht {tag, text, kontext}: Antwort {antwort, aenderungen, wuensche, nachrichten} oder {fehler}
 routerAdd("POST", "/api/lebenswelt/trainme/chat", (e) => {
   const v = require(`${__hooks}/geraete.js`).nurPerson(e)
   if (!v.ich) return e.json(v.status, v.fehler)
   const r = require(`${__hooks}/trainme_chat.js`).senden(e.app, v.ich, e.requestInfo().body || {})
+  return e.json(r.status, r.json)
+})
+
+// Claude-Schlüssel aus TrainMe (Profil) {schluessel}: wird geprüft und beim Inhaber gespeichert, nie zurückgegeben
+routerAdd("PUT", "/api/lebenswelt/trainme/chat/schluessel", (e) => {
+  const v = require(`${__hooks}/geraete.js`).nurPerson(e)
+  if (!v.ich) return e.json(v.status, v.fehler)
+  const r = require(`${__hooks}/trainme_chat.js`).schluesselSetzen(e.app, v.ich, e.requestInfo().body || {})
+  return e.json(r.status, r.json)
+})
+
+// Schlüssel aus TrainMe entfernen; danach gilt wieder die Option claude_schluessel, falls gesetzt
+routerAdd("DELETE", "/api/lebenswelt/trainme/chat/schluessel", (e) => {
+  const v = require(`${__hooks}/geraete.js`).nurPerson(e)
+  if (!v.ich) return e.json(v.status, v.fehler)
+  const r = require(`${__hooks}/trainme_chat.js`).schluesselLoeschen(e.app, v.ich)
   return e.json(r.status, r.json)
 })
 

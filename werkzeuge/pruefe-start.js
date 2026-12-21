@@ -11,6 +11,8 @@ const net = require("node:net")
 const ADDON = join(__dirname, "..", "lebenswelt")
 const PERSON = "startprobe"
 // Routen, die beim Öffnen der App und im Alltag laufen (GET), dazu der Lauf der Routinen (POST)
+// Schlüssel, den die Probe wie TrainMe unter Profil einträgt
+const APP_SCHLUESSEL = "sk-ant-probe-0123456789abcdefghij"
 const ROUTEN = [
   ["GET", "/api/lebenswelt/ich"],
   ["GET", "/api/lebenswelt/dokumente"],
@@ -60,7 +62,22 @@ const ROUTEN = [
   ["POST", "/api/lebenswelt/trainme/chat", { koerper: { tag: "2026-12-14", text: "Danke" }, pruefe: (j) => (j.nachrichten?.length === 4 && claude.anfragen[1]?.messages?.length === 3 && claude.anfragen[1].messages[1].content[0].signature === "sig") || "Verlauf nicht unverändert angehängt" }],
   ["GET", "/api/lebenswelt/trainme/wuensche?offen=1", { pruefe: (j) => (j.wuensche?.length === 2 && j.wuensche.some((w) => w.titel === "Stoppuhr")) || "Wünsche fehlen" }],
   ["PUT", "/api/lebenswelt/trainme/wuensche/unbekannt", { status: 404, koerper: { stand: "erledigt" } }],
+  // Schlüssel aus TrainMe: Form, Ablehnung durch die API, Speichern, Vorrang vor der Option, Entfernen
+  ["PUT", "/api/lebenswelt/trainme/chat/schluessel", { status: 400, koerper: { schluessel: "kein-schluessel" } }],
+  ["PUT", "/api/lebenswelt/trainme/chat/schluessel", { status: 400, koerper: { schluessel: "sk-ant-abgelehnt-0123456789abcdef" } }],
+  ["PUT", "/api/lebenswelt/trainme/chat/schluessel", { koerper: { schluessel: APP_SCHLUESSEL }, pruefe: (j) => (j.quelle === "app" && j.geprueft === true && !JSON.stringify(j).includes("sk-ant")) || "Schlüssel nicht gespeichert" }],
+  ["GET", "/api/lebenswelt/trainme/chat?tag=2026-12-14", { pruefe: (j) => (j.quelle === "app" && !JSON.stringify(j).includes("sk-ant")) || "Quelle nicht app" }],
+  ["POST", "/api/lebenswelt/trainme/chat", { koerper: { tag: "2026-12-14", text: "Front Lever schaffe ich nicht", kontext: { uebungen: "1. front_lever_tuck: Tuck Front Lever" } }, pruefe: aenderungGeprueft }],
+  ["DELETE", "/api/lebenswelt/trainme/chat/schluessel", { pruefe: (j) => (j.quelle === "konfiguration" && j.eingerichtet === true) || "Schlüssel nicht entfernt" }],
 ]
+// Dritte Nachricht: mit dem Schlüssel aus der App, Änderung an der Einheit kommt geprüft zurück
+function aenderungGeprueft(j) {
+  const k = claude.kopf[2] || {}
+  if (k["x-api-key"] !== APP_SCHLUESSEL) return "Schlüssel aus der App nicht benutzt"
+  if (!/Übungen heute:\\n1\. front_lever_tuck/.test(JSON.stringify(claude.anfragen[2]?.messages))) return "Übungsliste fehlt"
+  const a = j.aenderungen || []
+  return (a.length === 1 && a[0].art === "vorgabe" && a[0].stelle === 1 && a[0].sekunden === 3) || "Änderung falsch"
+}
 // Ersatz der Anthropic-API: merkt sich die Anfragen und antwortet wie die echte (Denkblock, JSON-Text)
 const claude = { anfragen: [], kopf: [] }
 function chatGeprueft(j) {
@@ -78,9 +95,17 @@ function claudeErsatz() {
       let text = ""
       req.on("data", (d) => (text += d))
       req.on("end", () => {
+        // Schlüsselprüfung über die Modell-Liste: "abgelehnt" lehnt ab wie die echte API
+        if (req.method === "GET" && req.url.startsWith("/v1/models")) {
+          const nein = String(req.headers["x-api-key"] || "").includes("abgelehnt")
+          res.writeHead(nein ? 401 : 200, { "Content-Type": "application/json" })
+          return res.end(nein ? '{"type":"error","error":{"type":"authentication_error"}}' : '{"data":[],"has_more":false}')
+        }
         claude.anfragen.push(JSON.parse(text || "{}"))
         claude.kopf.push(req.headers)
-        const d = { antwort: "Notiert.", wuensche: [{ art: "app", titel: claude.anfragen.length === 1 ? "Stoppuhr" : "Danke-Knopf", beschreibung: "Probe" }] }
+        const n = claude.anfragen.length
+        const aenderungen = n === 3 ? [{ art: "vorgabe", stelle: 1, uebung: null, saetze: null, wdh_von: null, wdh_bis: null, sekunden: 3, rir: null }, { art: "erfunden", stelle: 1, uebung: null, saetze: null, wdh_von: null, wdh_bis: null, sekunden: null, rir: null }] : []
+        const d = { antwort: "Notiert.", aenderungen: aenderungen, wuensche: n === 3 ? [] : [{ art: "app", titel: n === 1 ? "Stoppuhr" : "Danke-Knopf", beschreibung: "Probe" }] }
         res.writeHead(200, { "Content-Type": "application/json" })
         res.end(JSON.stringify({ id: "msg_probe", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: "end_turn", content: [{ type: "thinking", thinking: "", signature: "sig" }, { type: "text", text: JSON.stringify(d) }] }))
       })

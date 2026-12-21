@@ -25,7 +25,7 @@ test("Anfrage: Opus 5.5, adaptives Denken, festes JSON, Verlauf nur angehängt",
   const k = C.anfrageKoerper(alt, neu)
   assert.equal(k.model, "claude-opus-5-5")
   assert.deepEqual(k.thinking, { type: "adaptive" })
-  assert.equal(k.output_config.effort, "low")
+  assert.equal(k.output_config.effort, "medium")
   assert.equal(k.output_config.format.type, "json_schema")
   assert.equal(k.fallbacks, "default")
   assert.equal(k.temperature, undefined)
@@ -39,7 +39,10 @@ test("Anfrage: Opus 5.5, adaptives Denken, festes JSON, Verlauf nur angehängt",
 
 test("Schema: alle Objekte geschlossen, alle Felder Pflicht", () => {
   assert.equal(C.SCHEMA.additionalProperties, false)
-  assert.deepEqual(C.SCHEMA.required, ["antwort", "wuensche"])
+  assert.deepEqual(C.SCHEMA.required, ["antwort", "aenderungen", "wuensche"])
+  const a = C.SCHEMA.properties.aenderungen.items
+  assert.equal(a.additionalProperties, false)
+  assert.deepEqual(a.required.slice().sort(), Object.keys(a.properties).sort())
   const w = C.SCHEMA.properties.wuensche.items
   assert.equal(w.additionalProperties, false)
   assert.deepEqual(w.required, ["art", "titel", "beschreibung"])
@@ -90,4 +93,46 @@ test("Wunsch ändern: nur bekannte Stände, Antwort gekürzt", () => {
 test("Gespeicherter Chat: kaputte Felder werden leer", () => {
   assert.deepEqual(C.chatGueltig(null), { verlauf: [], anzeige: [] })
   assert.deepEqual(C.chatGueltig({ verlauf: "x", anzeige: [{ rolle: "ich" }] }), { verlauf: [], anzeige: [{ rolle: "ich" }] })
+})
+
+test("Kontext: Übungsliste und Auswahl als eigene Blöcke, länger als die übrigen Felder", () => {
+  const t = C.kontextText({ uebungen: "1. kniebeuge: Kniebeuge\n2. plank: Plank", auswahl: "x".repeat(4500) })
+  assert.match(t, /^Übungen heute:\n1\. kniebeuge/)
+  assert.match(t, /Geht an diesem Ort:\nx{4500}/)
+})
+
+test("Änderungen: nur bekannte Arten, Zahlen in Grenzen, Pflichtangaben je Art", () => {
+  const n = { stelle: null, uebung: null, saetze: null, wdh_von: null, wdh_bis: null, sekunden: null, rir: null }
+  const g = C.aenderungenGueltig([
+    { ...n, art: "vorgabe", stelle: 1, sekunden: 3 },
+    { ...n, art: "tauschen", stelle: 2, uebung: "ruderzug_kabel" },
+    { ...n, art: "weglassen", stelle: 3 },
+    { ...n, art: "hinzufuegen", uebung: "frei:Plank", saetze: 2, sekunden: 30 },
+    { ...n, art: "vorgabe", stelle: 1, saetze: 99, rir: 9 },
+    { ...n, art: "tauschen", stelle: 2 },
+    { ...n, art: "tauschen", stelle: 2, uebung: "<script>" },
+    { ...n, art: "weglassen" },
+    { ...n, art: "loeschen", stelle: 1 },
+    { ...n, art: "vorgabe", stelle: 1 },
+    null,
+  ])
+  assert.deepEqual(g.map((a) => a.art), ["vorgabe", "tauschen", "weglassen", "hinzufuegen"])
+  assert.equal(g[0].sekunden, 3)
+  assert.equal(g[3].stelle, null)
+  assert.deepEqual(C.aenderungenGueltig("x"), [])
+  assert.equal(C.aenderungenGueltig(Array(20).fill({ ...n, art: "weglassen", stelle: 1 })).length, 8)
+})
+
+test("Antwort lesen: Änderungen kommen geprüft mit", () => {
+  const g = C.antwortLesen(200, antwort({ antwort: "Auf 3 s gesenkt.", aenderungen: [{ art: "vorgabe", stelle: 1, uebung: null, saetze: null, wdh_von: null, wdh_bis: null, sekunden: 3, rir: null }, { art: "x" }], wuensche: [] }))
+  assert.equal(g.aenderungen.length, 1)
+  assert.equal(C.antwortLesen(200, antwort({ antwort: "Ok", wuensche: [] })).aenderungen.length, 0)
+})
+
+test("Schlüssel: Form und Prüfadresse", () => {
+  assert.ok(C.SCHLUESSEL_MUSTER.test("sk-ant-api03-" + "a".repeat(40)))
+  assert.ok(!C.SCHLUESSEL_MUSTER.test("sk-proj-" + "a".repeat(40)))
+  assert.ok(!C.SCHLUESSEL_MUSTER.test("sk-ant-kurz"))
+  assert.ok(!C.SCHLUESSEL_MUSTER.test("sk-ant-" + "a".repeat(30) + " x"))
+  assert.equal(C.modelleAdresse("https://api.anthropic.com/v1/messages"), "https://api.anthropic.com/v1/models?limit=1")
 })
