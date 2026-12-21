@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.62.0
+
+- Einsatzspiel, Wegenetz für Trassen (Elbe Springs, Lageplan AP 3, 15.12.2026): `netz()` in `simulation.js` rechnet die kürzesten Wege nicht mehr alle auf einmal (Floyd-Warshall, n³), sondern je Startknoten, wenn er gebraucht wird (Dijkstra mit Halde), und merkt sich die Zeile. Gleiche Längen wie bisher; bei zwei gleich langen Wegen kann die gezeichnete Route jetzt die andere sein. Gemessen in Node (erste Anfrage, die bisher das ganze Netz rechnete): Karte „voll“ mit 147 Knoten 2 bis 3 ms statt 37 ms, Raster mit 600 Knoten 1,4 ms statt 431 ms, mit 1200 Knoten 7 ms statt 4,0 s.
+- Kanten der Karte dürfen gerichtet sein (`einweg: true`, nur von `von` nach `nach`, für Richtungsfahrbahnen) und für Fußgänger gesperrt (`fuss: false`, für die Autobahn). Zu Fuß und mit dem Rad gilt `einweg` nicht (Gehweg in beide Richtungen, `gehroute`), Kanten mit `fuss: false` fehlen dort. Gibt es in Fahrtrichtung keinen Weg, wird notfalls wie zu Fuß gerechnet. Ohne diese Angaben (ältere App) bleibt alles wie bisher.
+- `projektion` (nächste Kante zu einem Punkt) sucht ab 200 Kanten über ein Raster statt über alle Kanten; Fußwege auf großen Karten damit etwa zehnmal schneller.
+- Keine neue Route; die Fitness-Welt rechnet auf dem Handy mit derselben `simulation.js`.
+- `test/daten/elbe_karte.json` ist neu erzeugt: Die Sperrfläche der Aue reicht jetzt bis z 60 (die App rechnet sie aus demselben Bach wie die Kulisse, statt aus einer eigenen Kopie).
+- Neuer Test `test/wegenetz.test.js`.
+
 ## 0.61.0
 
 - Einsatzspiel, Tankstelle am Deich (15.12.2026): drei neue Einsatzarten, die es nur gibt, solange die Tankstelle in Elbe Springs steht.

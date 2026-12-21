@@ -323,58 +323,200 @@ function preis(R, roh) {
 
 // ---------- Wege ----------
 
+/**
+ * Wegenetz (Trassen und Wegenetz, 15.12.2026, docs/ELBE_SPRINGS_NEUE_VIERTEL.md im App-Repo, AP 3). Bis 0.59 rechnete
+ * netz() alle kürzesten Wege auf einmal (Floyd-Warshall, n³ Schritte: 147 Knoten 37 ms, 600 Knoten 0,4 s, 1200 Knoten
+ * 4 s). Jetzt rechnet es je Startknoten erst, wenn er gebraucht wird (Dijkstra mit Halde, n log n), und merkt sich die
+ * Zeile. Die Längen sind dieselben.
+ *
+ * Kanten dürfen gerichtet sein (`einweg: true`, nur von `von` nach `nach`, etwa eine Richtungsfahrbahn der Autobahn)
+ * und für Fußgänger gesperrt (`fuss: false`). Zu Fuß und mit dem Rad (modus "fuss") gilt `einweg` nicht, man geht auf
+ * dem Gehweg in beide Richtungen; Kanten mit `fuss: false` fehlen dort. Ohne diese Angaben (ältere App) sind beide Netze
+ * dasselbe und alles rechnet wie bisher.
+ */
 let netzCache = null
-function netz(R) {
-  if (netzCache && netzCache.quelle === R.STRASSEN) return netzCache
+function netz(R, modus) {
+  const fuss = modus === "fuss"
+  if (!netzCache || netzCache.quelle !== R.STRASSEN) netzCache = { quelle: R.STRASSEN, kfz: null, fuss: null }
+  const art = fuss ? "fuss" : "kfz"
+  if (netzCache[art]) return netzCache[art]
+  const roh = R.STRASSEN.kanten
+  const besonders = roh.some((e) => e.einweg === true || e.fuss === false)
+  if (!besonders && netzCache[fuss ? "kfz" : "fuss"]) return (netzCache[art] = netzCache[fuss ? "kfz" : "fuss"])
   const k = R.STRASSEN.knoten
   const idx = {}
   k.forEach((n, i) => (idx[n.id] = i))
-  const n = k.length
-  const d = []
-  // nx[i][j]: nächster Knoten auf dem kürzesten Weg von i nach j (für die Route, nicht nur die Länge)
-  const nx = []
-  for (let i = 0; i < n; i++) {
-    d.push([])
-    nx.push([])
-    for (let j = 0; j < n; j++) {
-      d[i].push(i === j ? 0 : Infinity)
-      nx[i].push(i === j ? j : -1)
-    }
-  }
-  const kanten = R.STRASSEN.kanten.map((e) => ({ a: idx[e.von], b: idx[e.nach], l: e.laenge }))
+  const kanten = roh.filter((e) => !(fuss && e.fuss === false)).map((e) => ({ a: idx[e.von], b: idx[e.nach], l: e.laenge, einweg: !fuss && e.einweg === true }))
+  // Nachbarn je Knoten als flache Liste [Ziel, Länge, Ziel, Länge, ...]
+  const aus = k.map(() => [])
   for (const e of kanten) {
-    if (e.l < d[e.a][e.b]) {
-      d[e.a][e.b] = e.l
-      nx[e.a][e.b] = e.b
-    }
-    if (e.l < d[e.b][e.a]) {
-      d[e.b][e.a] = e.l
-      nx[e.b][e.a] = e.a
-    }
+    aus[e.a].push(e.b, e.l)
+    if (!e.einweg) aus[e.b].push(e.a, e.l)
   }
-  for (let m = 0; m < n; m++)
-    for (let i = 0; i < n; i++)
-      for (let j = 0; j < n; j++)
-        if (d[i][m] + d[m][j] < d[i][j]) {
-          d[i][j] = d[i][m] + d[m][j]
-          nx[i][j] = nx[i][m]
-        }
-  netzCache = { quelle: R.STRASSEN, knoten: k, kanten, d, nx }
-  return netzCache
+  const N = { quelle: R.STRASSEN, modus: art, knoten: k, kanten, aus, zeilen: new Array(k.length), raster: kantenRaster(k, kanten) }
+  netzCache[art] = N
+  return N
 }
 
-/** Nächster Punkt auf dem Straßennetz: Kante, Anteil und Abstand. */
+/** Kürzeste Wege von Knoten i zu allen (Dijkstra mit binärer Halde), gemerkt: d (Länge) und vor (Vorgänger) */
+function wegZeile(N, i) {
+  let z = N.zeilen[i]
+  if (z) return z
+  const n = N.knoten.length
+  const d = new Float64Array(n).fill(Infinity)
+  const vor = new Int32Array(n).fill(-1)
+  const fertig = new Uint8Array(n)
+  // Halde aus Paaren (Länge, Knoten); doppelte Einträge werden beim Herausnehmen übersprungen
+  const hl = []
+  const hk = []
+  const rein = (l, v) => {
+    let c = hl.length
+    hl.push(l)
+    hk.push(v)
+    while (c > 0) {
+      const p = (c - 1) >> 1
+      if (hl[p] < hl[c] || (hl[p] === hl[c] && hk[p] <= hk[c])) break
+      ;[hl[p], hl[c]] = [hl[c], hl[p]]
+      ;[hk[p], hk[c]] = [hk[c], hk[p]]
+      c = p
+    }
+  }
+  const raus = () => {
+    const v = hk[0]
+    const ll = hl.pop()
+    const lk = hk.pop()
+    if (hl.length) {
+      hl[0] = ll
+      hk[0] = lk
+      let c = 0
+      for (;;) {
+        const a = 2 * c + 1
+        const b = a + 1
+        let m = c
+        if (a < hl.length && (hl[a] < hl[m] || (hl[a] === hl[m] && hk[a] < hk[m]))) m = a
+        if (b < hl.length && (hl[b] < hl[m] || (hl[b] === hl[m] && hk[b] < hk[m]))) m = b
+        if (m === c) break
+        ;[hl[m], hl[c]] = [hl[c], hl[m]]
+        ;[hk[m], hk[c]] = [hk[c], hk[m]]
+        c = m
+      }
+    }
+    return v
+  }
+  d[i] = 0
+  rein(0, i)
+  while (hl.length) {
+    const u = raus()
+    if (fertig[u]) continue
+    fertig[u] = 1
+    const nb = N.aus[u]
+    for (let x = 0; x < nb.length; x += 2) {
+      const v = nb[x]
+      const l = d[u] + nb[x + 1]
+      if (l < d[v]) {
+        d[v] = l
+        vor[v] = u
+        rein(l, v)
+      }
+    }
+  }
+  z = { d, vor }
+  N.zeilen[i] = z
+  return z
+}
+
+/** Länge des kürzesten Wegs von Knoten i nach j (Infinity, wenn es in Fahrtrichtung keinen gibt) */
+function wegLaenge(N, i, j) {
+  return wegZeile(N, i).d[j]
+}
+
+/** Knoten des kürzesten Wegs von i nach j, mit beiden; leer ohne Weg */
+function wegKnoten(N, i, j) {
+  const z = wegZeile(N, i)
+  if (z.d[j] === Infinity) return []
+  const aus = []
+  for (let v = j; v >= 0; v = v === i ? -1 : z.vor[v]) aus.push(v)
+  return aus.reverse()
+}
+
+/**
+ * Raster über die Kanten (Zellen zu 4 Einheiten), damit projektion nicht jede Kante prüfen muss. Bei wenigen Kanten
+ * lohnt es nicht, dann bleibt es bei der Liste.
+ */
+const RASTER_ZELLE = 4
+function kantenRaster(knoten, kanten) {
+  if (kanten.length < 200) return null
+  let x0 = Infinity
+  let z0 = Infinity
+  let x1 = -Infinity
+  let z1 = -Infinity
+  for (const n of knoten) {
+    x0 = Math.min(x0, n.x)
+    z0 = Math.min(z0, n.z)
+    x1 = Math.max(x1, n.x)
+    z1 = Math.max(z1, n.z)
+  }
+  const sp = Math.floor((x1 - x0) / RASTER_ZELLE) + 1
+  const re = Math.floor((z1 - z0) / RASTER_ZELLE) + 1
+  const zellen = new Map()
+  kanten.forEach((e, i) => {
+    const a = knoten[e.a]
+    const b = knoten[e.b]
+    const ci0 = Math.floor((Math.min(a.x, b.x) - x0) / RASTER_ZELLE)
+    const ci1 = Math.floor((Math.max(a.x, b.x) - x0) / RASTER_ZELLE)
+    const cj0 = Math.floor((Math.min(a.z, b.z) - z0) / RASTER_ZELLE)
+    const cj1 = Math.floor((Math.max(a.z, b.z) - z0) / RASTER_ZELLE)
+    for (let ci = ci0; ci <= ci1; ci++)
+      for (let cj = cj0; cj <= cj1; cj++) {
+        const s = ci + cj * sp
+        let l = zellen.get(s)
+        if (!l) zellen.set(s, (l = []))
+        l.push(i)
+      }
+  })
+  return { x0, z0, sp, re, zellen }
+}
+
+/** Abstand von p zur Kante i: Anteil t und Abstand */
+function kantenAbstand(N, i, p) {
+  const e = N.kanten[i]
+  const a = N.knoten[e.a]
+  const b = N.knoten[e.b]
+  const dx = b.x - a.x
+  const dz = b.z - a.z
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)))
+  return { t, ab: Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz)) }
+}
+
+/** Nächster Punkt auf dem Straßennetz: Kante, Anteil und Abstand (bei gleichem Abstand die Kante mit kleinerer Nummer). */
 function projektion(N, p) {
   let best = null
-  N.kanten.forEach((e, i) => {
-    const a = N.knoten[e.a]
-    const b = N.knoten[e.b]
-    const dx = b.x - a.x
-    const dz = b.z - a.z
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)))
-    const ab = Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz))
-    if (!best || ab < best.ab) best = { kante: i, t, ab }
-  })
+  const pruefe = (i) => {
+    const r = kantenAbstand(N, i, p)
+    if (!best || r.ab < best.ab || (r.ab === best.ab && i < best.kante)) best = { kante: i, t: r.t, ab: r.ab }
+  }
+  const G = N.raster
+  const ci = G ? Math.floor((p.x - G.x0) / RASTER_ZELLE) : 0
+  const cj = G ? Math.floor((p.z - G.z0) / RASTER_ZELLE) : 0
+  if (!G || ci < 0 || cj < 0 || ci >= G.sp || cj >= G.re) {
+    for (let i = 0; i < N.kanten.length; i++) pruefe(i)
+    return best
+  }
+  // Ringe um die Zelle von p: p liegt irgendwo in seiner Zelle, Zellen im Ring r also mindestens r - 1 Zellen weit weg
+  const gesehen = new Set()
+  const grenze = Math.max(G.sp, G.re)
+  for (let r = 0; r <= grenze; r++) {
+    if (best && best.ab < (r - 1) * RASTER_ZELLE) break
+    for (let i = ci - r; i <= ci + r; i++)
+      for (let j = cj - r; j <= cj + r; j++) {
+        if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || i < 0 || j < 0 || i >= G.sp || j >= G.re) continue
+        for (const k of G.zellen.get(i + j * G.sp) || [])
+          if (!gesehen.has(k)) {
+            gesehen.add(k)
+            pruefe(k)
+          }
+      }
+  }
   return best
 }
 
@@ -395,25 +537,44 @@ function gemerkt(R, art, p, q, rechne) {
   return v
 }
 
+/**
+ * Bester Weg zwischen den Projektionen von p und q über das Netz N: Länge auf dem Netz und Knotenfolge. Auf einer
+ * Einbahnkante geht es nur nach vorn (zu e.b) weg und nur von hinten (aus e.a) hinein.
+ */
+function besterWeg(N, a, b) {
+  const ea = N.kanten[a.kante]
+  const eb = N.kanten[b.kante]
+  let bestL = Infinity
+  let best = null
+  if (a.kante === b.kante && (!ea.einweg || b.t >= a.t)) return { l: Math.abs(a.t - b.t) * ea.l, knoten: null }
+  const starts = [[ea.b, (1 - a.t) * ea.l]]
+  if (!ea.einweg) starts.unshift([ea.a, a.t * ea.l])
+  const ziele = [[eb.a, b.t * eb.l]]
+  if (!eb.einweg) ziele.push([eb.b, (1 - b.t) * eb.l])
+  for (const [ka, da] of starts)
+    for (const [kb, db] of ziele) {
+      const l = da + wegLaenge(N, ka, kb) + db
+      if (l < bestL) {
+        bestL = l
+        best = [ka, kb]
+      }
+    }
+  return { l: bestL, knoten: best }
+}
+
 /** Weg über das Straßennetz in Welteinheiten (mit Zufahrt als Luftlinie). */
 function strassenweg(R, p, q) {
   return gemerkt(R, "weg", p, q, () => strassenwegRoh(R, p, q))
 }
 
-function strassenwegRoh(R, p, q) {
-  const N = netz(R)
+function strassenwegRoh(R, p, q, modus) {
+  let N = netz(R, modus)
   const a = projektion(N, p)
   const b = projektion(N, q)
-  const ea = N.kanten[a.kante]
-  const eb = N.kanten[b.kante]
-  let innen
-  if (a.kante === b.kante) innen = Math.abs(a.t - b.t) * ea.l
-  else {
-    innen = Infinity
-    for (const [ka, da] of [[ea.a, a.t * ea.l], [ea.b, (1 - a.t) * ea.l]])
-      for (const [kb, db] of [[eb.a, b.t * eb.l], [eb.b, (1 - b.t) * eb.l]]) innen = Math.min(innen, da + N.d[ka][kb] + db)
-  }
-  return a.ab + innen + b.ab
+  let w = besterWeg(N, a, b)
+  // In Fahrtrichtung kein Weg (Einbahnkanten ohne Wendemöglichkeit): dann notfalls wie auf dem Gehweg
+  if (w.l === Infinity && N.modus !== "fuss") return strassenwegRoh(R, p, q, "fuss")
+  return a.ab + w.l + b.ab
 }
 
 /** Dieselbe Route als Punktfolge: Zufahrt, Straße (Knoten), Abfahrt. Die App zeichnet die Wege danach. */
@@ -421,8 +582,8 @@ function strassenroute(R, p, q) {
   return gemerkt(R, "route", p, q, () => strassenrouteRoh(R, p, q))
 }
 
-function strassenrouteRoh(R, p, q) {
-  const N = netz(R)
+function strassenrouteRoh(R, p, q, modus) {
+  const N = netz(R, modus)
   const a = projektion(N, p)
   const b = projektion(N, q)
   const ea = N.kanten[a.kante]
@@ -430,19 +591,10 @@ function strassenrouteRoh(R, p, q) {
   const auf = (e, t) => ({ x: N.knoten[e.a].x + (N.knoten[e.b].x - N.knoten[e.a].x) * t, z: N.knoten[e.a].z + (N.knoten[e.b].z - N.knoten[e.a].z) * t })
   const pa = auf(ea, a.t)
   const pb = auf(eb, b.t)
-  if (a.kante === b.kante) return ohneDoppelte([p, pa, pb, q])
-  let best = null
-  let bestL = Infinity
-  for (const [ka, da] of [[ea.a, a.t * ea.l], [ea.b, (1 - a.t) * ea.l]])
-    for (const [kb, db] of [[eb.a, b.t * eb.l], [eb.b, (1 - b.t) * eb.l]]) {
-      const l = da + N.d[ka][kb] + db
-      if (l < bestL) {
-        bestL = l
-        best = [ka, kb]
-      }
-    }
-  const mitte = []
-  for (let k = best[0]; k >= 0; k = k === best[1] ? -1 : N.nx[k][best[1]]) mitte.push({ x: N.knoten[k].x, z: N.knoten[k].z })
+  const w = besterWeg(N, a, b)
+  if (!w.knoten && w.l !== Infinity) return ohneDoppelte([p, pa, pb, q])
+  if (w.l === Infinity) return N.modus !== "fuss" ? strassenrouteRoh(R, p, q, "fuss") : ohneDoppelte([p, q])
+  const mitte = wegKnoten(N, w.knoten[0], w.knoten[1]).map((k) => ({ x: N.knoten[k].x, z: N.knoten[k].z }))
   return ohneDoppelte([p, pa].concat(mitte).concat([pb, q]))
 }
 
@@ -525,12 +677,21 @@ function geradeFrei(R, p, q) {
   return true
 }
 
+/**
+ * Route auf dem Gehweg: wie strassenroute, aber Einbahnkanten in beide Richtungen und ohne Kanten mit fuss: false. Ohne
+ * solche Kanten ist es dieselbe Route (und derselbe Speicher).
+ */
+function gehroute(R, p, q) {
+  if (netz(R, "fuss") === netz(R)) return strassenroute(R, p, q)
+  return gemerkt(R, "geh", p, q, () => strassenrouteRoh(R, p, q, "fuss"))
+}
+
 function fussrouteRoh(R, p, q) {
   const nah = abkuerzungMax(R)
   if (luftlinie(p, q) <= nah && geradeFrei(R, p, q)) return [p, q]
-  let best = strassenroute(R, p, q)
+  let best = gehroute(R, p, q)
   let bestL = linienLaenge(best)
-  const N = netz(R)
+  const N = netz(R, "fuss")
   const vorn = N.knoten.filter((k) => luftlinie(p, k) <= nah && geradeFrei(R, p, k))
   const hinten = N.knoten.filter((k) => luftlinie(q, k) <= nah && geradeFrei(R, k, q))
   const pruefe = (route) => {
@@ -540,9 +701,9 @@ function fussrouteRoh(R, p, q) {
       bestL = l
     }
   }
-  for (const k of hinten) pruefe(ohneDoppelte(strassenroute(R, p, k).concat([q])))
-  for (const k of vorn) pruefe(ohneDoppelte([p].concat(strassenroute(R, k, q))))
-  for (const a of vorn) for (const b of hinten) pruefe(ohneDoppelte([p].concat(strassenroute(R, a, b)).concat([q])))
+  for (const k of hinten) pruefe(ohneDoppelte(gehroute(R, p, k).concat([q])))
+  for (const k of vorn) pruefe(ohneDoppelte([p].concat(gehroute(R, k, q))))
+  for (const a of vorn) for (const b of hinten) pruefe(ohneDoppelte([p].concat(gehroute(R, a, b)).concat([q])))
   return best
 }
 
@@ -4784,5 +4945,5 @@ module.exports = {
   muellautoPunkt,
   pegelReicht,
   // für Tests
-  _intern: { stadtbauDa, stadtbauFreischalten, mitgliederPlatz, feuerwehrZahl, platzStufe, feuerwehrVoll, verkaufBasis, verkaufFelder, austrittSperre, austreten, imEinsatzGebunden, stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, neuesteFreigabe, wartetAufLauf, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, feiertag, ladenZu, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
+  _intern: { stadtbauDa, stadtbauFreischalten, mitgliederPlatz, feuerwehrZahl, platzStufe, feuerwehrVoll, verkaufBasis, verkaufFelder, austrittSperre, austreten, imEinsatzGebunden, stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, neuesteFreigabe, wartetAufLauf, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, gehroute, netz, projektion, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, feiertag, ladenZu, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
 }

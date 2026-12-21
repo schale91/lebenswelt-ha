@@ -70,6 +70,8 @@ function mitKarte(R, k) {
     EINSATZARTEN: anfahrtZiele(R, lage),
     METER_JE_EINHEIT: elbe && zahl(k.meter_je_einheit) && k.meter_je_einheit > 0 ? k.meter_je_einheit : R.METER_JE_EINHEIT,
     GEBIETE: elbe ? null : gebiete,
+    // Straßennetz unverändert mit allen Angaben der Kanten: seit 0.61.0 auch einweg (nur von nach nach) und fuss: false
+    // (keine Fußgänger), siehe netz() in simulation.js. Eine ältere App schickt beides nicht.
     STRASSEN: k.strassen,
     ORTE: orte,
     BAUPLAETZE: bauplaetze,
