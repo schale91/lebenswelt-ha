@@ -64,6 +64,8 @@ function mitKarte(R, k) {
         .map((f) => ({ x0: f.x0, z0: f.z0, x1: f.x1, z1: f.z1 }))
     : R.SPERRFLAECHEN || []
   const lage = elbe && Number.isInteger(k.lage) ? k.lage : elbe ? 1 : 0
+  // Gebäude der Stadt, die fertig stehen (Tankstelle am Deich, 15.12.2026): Einsatzarten mit stadtbau gibt es nur dann
+  const stadtbauten = elbe && Array.isArray(k.stadtbauten) ? k.stadtbauten.filter((x) => typeof x === "string" && /^[a-z_]+$/.test(x)).slice(0, 60) : null
   return Object.assign({}, R, {
     EINSATZARTEN: anfahrtZiele(R, lage),
     METER_JE_EINHEIT: elbe && zahl(k.meter_je_einheit) && k.meter_je_einheit > 0 ? k.meter_je_einheit : R.METER_JE_EINHEIT,
@@ -79,6 +81,7 @@ function mitKarte(R, k) {
     ZUFALLSORTE: zufallsorte,
     GELAENDE: elbe ? null : gelaende,
     SPERRFLAECHEN: sperrflaechen,
+    STADTBAUTEN: stadtbauten,
     // Lage der Stadt: 2 seit dem Stadtumbau (Wohnviertel unten links, Wache oben links); ältere Karten haben keine
     KARTE_LAGE: lage,
     KARTE: elbe ? "elbe" : "privat",

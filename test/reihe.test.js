@@ -18,7 +18,7 @@ const dienst = (x) => (x.art ? x.org : x.viertel ? "gemeinde" : x.org || "gemein
 
 /** Einsatzarten, die man kauft bzw. die über die Reihe kommen (ohne Baustellen- und Folgeeinsätze) */
 const reiheArten = Object.entries(R.EINSATZARTEN)
-  .filter(([, a]) => !a.folge_nur && !a.baustelle)
+  .filter(([, a]) => !a.folge_nur && !a.baustelle && !a.stadtbau)
   .map(([id]) => id)
 
 /**

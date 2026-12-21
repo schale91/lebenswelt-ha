@@ -294,6 +294,12 @@ for (const k of kaufbar) if (!erreichbar.has(k)) f(`EINSATZARTEN.${k}: vom Start
   for (const [id, v] of Object.entries(R.VIERTEL || {})) for (const o of v.orte || []) if (!R.ORTE[o]) f(`VIERTEL.${id}: unbekannter Ort ${o}`)
   for (const [k, e] of Object.entries(arten)) {
     if (e.folge_nur || e.baustelle) continue
+    // An einen Stadtbau gebundene Arten (z. B. Tankstelle) stehen bewusst nicht in der Reihe: Sie kommen, sobald der Bau
+    // steht und der Vorgänger übernommen ist; ein Einschieben würde gespeicherte Positionen verschieben.
+    if (e.stadtbau) {
+      if (e.freischaltung?.nach && !arten[e.freischaltung.nach]) f(`${k}: unbekannter Vorgänger ${e.freischaltung.nach}`)
+      continue
+    }
     if (pos[k] === undefined) f(`${k}: fehlt in der FREISCHALTREIHE`)
     else if (e.freischaltung && !(pos[e.freischaltung.nach] < pos[k])) f(`FREISCHALTREIHE: ${k} vor seinem Vorgänger ${e.freischaltung.nach}`)
   }
