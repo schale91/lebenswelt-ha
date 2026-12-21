@@ -1538,6 +1538,29 @@ function orgDa(R, s, org) {
   return !o || (orgFrei(R, s, org) && (!o.gebaeude || (s.gebaeude || {})[o.gebaeude] !== undefined))
 }
 
+/**
+ * Steht das Gebäude der Stadt, an dem die Einsatzart hängt (stadtbau, z. B. die Tankstelle)? Die App schickt mit ihrer
+ * Karte, was in Elbe Springs fertig steht (R.STADTBAUTEN); ohne diese Angabe (altes Dorf, ältere App) gibt es sie nicht.
+ */
+function stadtbauDa(R, a) {
+  return !a || !a.stadtbau || (Array.isArray(R.STADTBAUTEN) && R.STADTBAUTEN.indexOf(a.stadtbau) >= 0)
+}
+
+/**
+ * Einsatzarten an Gebäuden der Stadt (Tankstelle am Deich, 15.12.2026) stehen nicht in der Freischaltreihe: Sie sind
+ * freigeschaltet, sobald das Gebäude steht, ihr Vorgänger übernommen ist und es ihren Dienst gibt. Übernommen werden sie
+ * wie jede Einsatzart im Einsatz-Shop. Sie zählen nicht als neueste Freigabe (die Reihe wartet nicht auf sie).
+ */
+function stadtbauFreischalten(R, s) {
+  for (const [id, a] of Object.entries(R.EINSATZARTEN)) {
+    if (!a.stadtbau || s.einsatzarten[id] || s.freigeschaltet.indexOf(id) >= 0 || !stadtbauDa(R, a)) continue
+    const nach = a.freischaltung && a.freischaltung.nach
+    if (nach && !s.einsatzarten[nach]) continue
+    if (!orgDa(R, s, a.org)) continue
+    s.freigeschaltet.push(id)
+  }
+}
+
 /** Einsatzarten, die man kauft (keine Folgeeinsätze, Großlagen oder Baustellen-Einsätze): Für sie zählt keine Grenze. */
 const kaufArt = (a) => Boolean(a) && !a.folge_nur && !a.grosslage && !a.baustelle
 /** Grenze einer Einsatzart: nur noch für Großlagen und Baustellen-Einsätze, die von selbst kommen (Stufe der Reihe). */
@@ -3305,6 +3328,7 @@ function fortschreiben(stand, bis, umwelt, R) {
   startgeschenk(R, s)
   viertelFelder(R, s)
   reiheWeiter(R, s, s.bis)
+  stadtbauFreischalten(R, s)
   krankenhausVorLevel(R, s)
   naechsteFreischaltung(R, s)
   // eine Millisekunde nach dem letzten Stand, damit das Kaufbuch sie auch direkt nach einem Kauf noch als neu sieht
@@ -3333,7 +3357,8 @@ function fortschreiben(stand, bis, umwelt, R) {
       const r = zufall(s.zufall + ":" + ev.id + ":" + st.nr)
       // Mit echten Pegeldaten kommen Hochwasser-Einsätze nur in einer passenden Lage, dann ohne Monatsbedingung
       const pegelF = art.pegel_min && R.PEGEL && s.pegel ? (pegelReicht(R, s, art.pegel_min) ? 1 : 0) : null
-      let f = artLevelReicht(R, s, art) && !pausiert(s, art) && !art.muellabfuhr ? (pegelF !== null ? pegelF : bedingungFaktor(art, ev.t, wetter(ev.t))) : 0
+      // An Gebäuden der Stadt nur, solange es steht (Tankstelle)
+      let f = artLevelReicht(R, s, art) && stadtbauDa(R, art) && !pausiert(s, art) && !art.muellabfuhr ? (pegelF !== null ? pegelF : bedingungFaktor(art, ev.t, wetter(ev.t))) : 0
       // Großlagen kommen öfter, wenn die Zusammenarbeit gut ist
       if (art.grosslage && R.GROSSLAGE) {
         const z = s.zusammenarbeit || []
@@ -4255,6 +4280,7 @@ function kaufe(stand, auftrag, jetzt, R) {
     if (s.einsatzarten[id]) return fehler("Schon gekauft.")
     if (s.freigeschaltet.indexOf(id) < 0) return fehler("Noch nicht freigeschaltet. Das bringt der nächste 5-Sterne-Tag (Tagesdurchschnitt ab 4,9).")
     for (const [g, st] of Object.entries(a.braucht_gebaeude || {})) if ((s.gebaeude[g] || 0) < st) return fehler("Dafür braucht es " + R.GEBAEUDE[g][st].name + ".")
+    if (!stadtbauDa(R, a)) return fehler("Dafür braucht es die " + ((R.ARBEITGEBER[a.stadtbau] && R.ARBEITGEBER[a.stadtbau].name) || a.stadtbau) + " in der Stadt.")
     // Kostenlos seit 16.11.2026: freigeschaltet heißt übernehmen, ohne Münzen
     roh = R.EINSATZARTEN_KOSTENLOS ? 0 : a.preis
     aktiviereArt(R, s, id, jetzt)
@@ -4919,5 +4945,5 @@ module.exports = {
   muellautoPunkt,
   pegelReicht,
   // für Tests
-  _intern: { mitgliederPlatz, feuerwehrZahl, platzStufe, feuerwehrVoll, verkaufBasis, verkaufFelder, austrittSperre, austreten, imEinsatzGebunden, stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, neuesteFreigabe, wartetAufLauf, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, gehroute, netz, projektion, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, feiertag, ladenZu, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
+  _intern: { stadtbauDa, stadtbauFreischalten, mitgliederPlatz, feuerwehrZahl, platzStufe, feuerwehrVoll, verkaufBasis, verkaufFelder, austrittSperre, austreten, imEinsatzGebunden, stadtumbau, stadtumbauPunkt, merkmale, fehlendeGruppen, gleichzeitigMit, gleichzeitigUebernehmen, amGeraetehaus, gleichzeitigWarten, geraetewarte, geraetewartTakt, gwSoll, gwWertung, gwArten, packFaktor, packSekunden, umpackVarianten, gwAnstossen, stellenVon, viertelFelder, viertelOffen, viertelSperre, mitglieder, reiheEinwohner, reiheWeiter, schrittErledigt, neuesteFreigabe, wartetAufLauf, orgFrei, reiheText, erstatteEinsatzarten, freischaltKandidaten, fuenfSterneTag, orgDa, ortsversatz, punktAufLinie, linienLaenge, luftlinie, punktVon, unwetterBereitschaft, bauplatz, verletzungen, imKrankenhaus, ortBewohnt, waehleOrt, sireneStufe, sirenenVon, sirenenReaktion, sirenenAbdeckung, nachtruhe, aufDemHeimweg, heimweg, fussroute, strassenroute, gehroute, netz, projektion, geradeFrei, abkuerzungMax, hindernisseAmWeg, verfallVon, teil, levelFreischalten, verzoegere, wachdienstAktiv, aufWache, drkVerpflegung, notarztPlan, patientErgebnis, standortVon, aedInDerNaehe, externerPlan, sperrungenAmWeg, wetterGestreut, levelFreischalten, bewerteZusammenarbeit, bedingungFaktor, feiertag, ladenZu, einsatzbereitFuer, inSchicht, inArbeitszeit, training, naechstesTraining, fitnessTempo, freieStellen, ortErlaubt, wasserversorgung, hydrantenVon, tagVon, tagesende, tagesabschluss, plane, bewerte, erzeuge, feuerwehrBereit, zufall, psaEffekt, dunkel, zielEnde, bauPhase, behelfAktiv, fertigstellen, baustellenAmWeg },
 }

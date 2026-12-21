@@ -9,6 +9,16 @@
 - `test/daten/elbe_karte.json` ist neu erzeugt: Die Sperrfläche der Aue reicht jetzt bis z 60 (die App rechnet sie aus demselben Bach wie die Kulisse, statt aus einer eigenen Kopie).
 - Neuer Test `test/wegenetz.test.js`.
 
+## 0.61.0
+
+- Einsatzspiel, Tankstelle am Deich (15.12.2026): drei neue Einsatzarten, die es nur gibt, solange die Tankstelle in Elbe Springs steht.
+  - `b_zapfsaeule` „Fahrzeugbrand an der Zapfsäule“ (Feuerwehr, B PKW, nach `b_pkw`): Atemschutz, Schaummittel, Pulverlöscher, Wärmebildkamera, Löschgruppe; die Säule ist per Not-Aus stromlos, der Tankwart hat angelöscht. Folge `p_absperrung`.
+  - `th_kraftstoff` „Kraftstoff ausgelaufen an der Tankstelle“ (Feuerwehr, TH Öl, nach `th_oelspur`): Bindemittel, Besen und Schaufel, Brandschutz sicherstellen, Messgerät und Leitkegel als Optimum.
+  - `p_ueberfall` „Überfall auf die Tankstelle“ (Polizei, Raub, nach `p_einbruch`, nachts häufiger): Eigensicherung zu zweit, Spurensicherung; nur Polizei.
+  - Neue Orte `tankstelle_zapfsaeule`, `tankstelle_abfuellplatz`, `tankstelle_shop` im Viertel Gewerbe.
+- Neues Feld `stadtbau` an Einsatzarten: Die Art kommt nur, wenn dieser Bau aus dem Katalog in der Stadt fertig steht. Die App schickt die fertigen Bauten in der Karte (`stadtbauten`), `karte.js` liest sie als `R.STADTBAUTEN` (ohne Angabe, im Dorf und bei älteren Apps: keine). Solche Arten stehen nicht in der Freischaltreihe (die Reihe bleibt unverändert, Spielstände gelten weiter): Sie werden freigeschaltet, sobald der Bau steht und der Vorgänger übernommen ist, und lassen sich dann im Einsatz-Shop übernehmen; ohne den Bau lehnt der Kauf mit Hinweis ab und der Taktgeber erzeugt keine. Gilt genauso in der Fitness-Welt (dieselbe `simulation.js` auf dem Handy), keine neue Route.
+- `test/daten/elbe_karte.json` neu erzeugt (Feld `stadtbauten`). Tests in `test/tankstelle.test.js`, `test/reihe.test.js` angepasst.
+
 ## 0.60.0
 
 - KI-Chat in TrainMe ändert die laufende Einheit (Wunsch von Alex, 15.12.2026): Die Antwort hat zusätzlich `aenderungen` (höchstens 8) mit `art` (`tauschen`, `vorgabe`, `weglassen`, `hinzufuegen`), `stelle` (Nummer in der Übungsliste des Tages), `uebung` (ID aus der Liste der App) und den Vorgaben `saetze`, `wdh_von`, `wdh_bis`, `sekunden`, `rir`. Der Server prüft Arten und Grenzen (`aenderungenGueltig`), ob Stelle und Übung existieren prüft die App. Neue Regeln im Systemtext: nur heute, nur trainingswissenschaftlich vertretbar, dauerhafte Planänderungen bleiben Wünsche. Kontext der App um `uebungen` und `auswahl` erweitert (`KONTEXT_MAX` 12000), Aufwand jetzt `medium`.
