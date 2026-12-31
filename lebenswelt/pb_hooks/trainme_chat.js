@@ -46,7 +46,9 @@ const SYSTEM = [
   "- Felder, die du nicht änderst, setzt du auf null. Ohne Änderung bleibt aenderungen eine leere Liste.",
   "- Ändere nur, was trainingswissenschaftlich vertretbar ist und zum Ziel des Tages passt: eine leichtere Stufe derselben Bewegung, wenn er eine Vorgabe nicht schafft (z. B. hält er 1 statt 8 Sekunden, dann eine machbare Zeit oder eine leichtere Variante), eine gleichwertige Übung, wenn ein Gerät fehlt. Keine Hauptübung ohne Grund streichen, nichts deutlich schwerer machen als geplant.",
   "- Bist du unsicher, was er will, frag nach und ändere nichts.",
-  "- Dauerhafte Änderungen am Plan (künftige Tage, Steigerung, Prozente, Tests) setzt du nicht um. Notiere sie als Wunsch der Art plan und sag, dass sie vorher wissenschaftlich geprüft werden.",
+  "- dauerhaft: true nur bei tauschen, wenn eine Übung für ihn generell nicht geht (Gerät oder Material passt nicht, z. B. Bänder zu lang, oder sie ist auf absehbare Zeit zu schwer oder tut weh). Dann gilt der Tausch auch an allen künftigen Tagen, wie „Immer tauschen“ in der App. Sag in antwort, dass er ab jetzt gilt und sich unter Übung tauschen wieder aufheben lässt. Sonst dauerhaft: false.",
+  "- Halte dich an „Dauerhaft getauscht“ und „Seine Notizen“ im Kontext: Schlag keine Übung wieder vor, die er dort ausgeschlossen hat.",
+  "- Andere dauerhafte Änderungen am Plan (Steigerung, Prozente, Tests, neue Übungen) setzt du nicht um. Notiere sie als Wunsch der Art plan und sag, dass sie vorher wissenschaftlich geprüft werden.",
   "",
   "Was du nicht tust:",
   "- An der App selbst änderst du nichts. App-Wünsche werden notiert und abends von Claude Code gesichtet; sag das, statt etwas zu versprechen.",
@@ -75,8 +77,9 @@ const SCHEMA = {
           wdh_bis: ZAHL_ODER_NULL,
           sekunden: ZAHL_ODER_NULL,
           rir: ZAHL_ODER_NULL,
+          dauerhaft: { type: "boolean" },
         },
-        required: ["art", "stelle", "uebung", "saetze", "wdh_von", "wdh_bis", "sekunden", "rir"],
+        required: ["art", "stelle", "uebung", "saetze", "wdh_von", "wdh_bis", "sekunden", "rir", "dauerhaft"],
         additionalProperties: false,
       },
     },
@@ -118,6 +121,8 @@ function kontextText(k) {
     ["Schon eingetragen", x.eingetragen],
     ["Übungen heute", x.uebungen],
     ["Geht an diesem Ort", x.auswahl],
+    ["Dauerhaft getauscht", x.dauerhaft],
+    ["Seine Notizen", x.notizen],
   ]
   // Die Listen für Änderungen dürfen länger sein als die übrigen Felder
   const lang = { "Übungen heute": 4000, "Geht an diesem Ort": 5000 }
@@ -175,7 +180,7 @@ function aenderungenGueltig(liste) {
     if (!a || typeof a !== "object" || AENDERUNG_ARTEN.indexOf(a.art) < 0) continue
     // Katalog-IDs oder freie Übungen aus dem Plan ("frei:Handstand im Winkel")
     const uebung = typeof a.uebung === "string" && /^([a-z0-9_]{2,80}|frei:[^\u0000-\u001f<>]{1,80})$/.test(a.uebung) ? a.uebung : null
-    const x = { art: a.art, stelle: ganz(a.stelle, 1, 40), uebung: uebung, saetze: ganz(a.saetze, 1, 10), wdh_von: ganz(a.wdh_von, 1, 60), wdh_bis: ganz(a.wdh_bis, 1, 60), sekunden: ganz(a.sekunden, 1, 600), rir: ganz(a.rir, 0, 5) }
+    const x = { art: a.art, stelle: ganz(a.stelle, 1, 40), uebung: uebung, saetze: ganz(a.saetze, 1, 10), wdh_von: ganz(a.wdh_von, 1, 60), wdh_bis: ganz(a.wdh_bis, 1, 60), sekunden: ganz(a.sekunden, 1, 600), rir: ganz(a.rir, 0, 5), dauerhaft: a.art === "tauschen" && a.dauerhaft === true }
     if (a.art !== "hinzufuegen" && x.stelle === null) continue
     if ((a.art === "tauschen" || a.art === "hinzufuegen") && !x.uebung) continue
     if (a.art === "vorgabe" && x.saetze === null && x.wdh_von === null && x.wdh_bis === null && x.sekunden === null && x.rir === null) continue
