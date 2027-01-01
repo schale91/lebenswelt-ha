@@ -123,6 +123,25 @@ test("Änderungen: nur bekannte Arten, Zahlen in Grenzen, Pflichtangaben je Art"
   assert.equal(C.aenderungenGueltig(Array(20).fill({ ...n, art: "weglassen", stelle: 1 })).length, 8)
 })
 
+test("Änderungen: dauerhaft nur beim Tauschen und nur bei true", () => {
+  const n = { stelle: 1, uebung: "hollow_hold", saetze: null, wdh_von: null, wdh_bis: null, sekunden: null, rir: null }
+  const g = C.aenderungenGueltig([
+    { ...n, art: "tauschen", dauerhaft: true },
+    { ...n, art: "tauschen", dauerhaft: "ja" },
+    { ...n, art: "tauschen" },
+    { ...n, art: "weglassen", dauerhaft: true },
+  ])
+  assert.deepEqual(g.map((a) => a.dauerhaft), [true, false, false, false])
+  assert.ok(C.SCHEMA.properties.aenderungen.items.required.includes("dauerhaft"))
+  assert.match(C.SYSTEM, /dauerhaft: true nur bei tauschen/)
+})
+
+test("Kontext: dauerhafte Tausche und seine Notizen kommen mit", () => {
+  const t = C.kontextText({ dauerhaft: "Tuck Front Lever mit Band → Tuck-Front-Lever-Negative", notizen: "29.12.: Bänder zu lang" })
+  assert.match(t, /Dauerhaft getauscht: Tuck Front Lever mit Band/)
+  assert.match(t, /Seine Notizen: 29\.12\.: Bänder zu lang/)
+})
+
 test("Antwort lesen: Änderungen kommen geprüft mit", () => {
   const g = C.antwortLesen(200, antwort({ antwort: "Auf 3 s gesenkt.", aenderungen: [{ art: "vorgabe", stelle: 1, uebung: null, saetze: null, wdh_von: null, wdh_bis: null, sekunden: 3, rir: null }, { art: "x" }], wuensche: [] }))
   assert.equal(g.aenderungen.length, 1)

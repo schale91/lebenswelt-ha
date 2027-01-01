@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.63.0
+
+- TrainMe-Chat, dauerhaft tauschen (Wunsch vom 31.12.2026): Änderungen der Art `tauschen` haben das Pflichtfeld `dauerhaft` (Schema). Bei `true` merkt sich die App den Tausch wie „Immer tauschen“, er gilt dann auch an künftigen Tagen. Der Server lässt `dauerhaft` nur bei `tauschen` und nur bei `true` durch, sonst `false`.
+- Prompt: Claude markiert einen Tausch als dauerhaft, wenn eine Übung generell nicht geht (Material, auf absehbare Zeit zu schwer, Schmerz), und hält sich an die neuen Kontextfelder „Dauerhaft getauscht“ und „Seine Notizen“ (`dauerhaft`, `notizen`), die TrainMe ab 0.61 mitschickt.
+- Keine neue Route, keine Migration. Ältere Apps schicken die neuen Felder nicht und lesen `dauerhaft` nicht, für sie bleibt alles wie bisher.
+
 ## 0.62.0
 
 - Einsatzspiel, Wegenetz für Trassen (Elbe Springs, Lageplan AP 3, 15.12.2026): `netz()` in `simulation.js` rechnet die kürzesten Wege nicht mehr alle auf einmal (Floyd-Warshall, n³), sondern je Startknoten, wenn er gebraucht wird (Dijkstra mit Halde), und merkt sich die Zeile. Gleiche Längen wie bisher; bei zwei gleich langen Wegen kann die gezeichnete Route jetzt die andere sein. Gemessen in Node (erste Anfrage, die bisher das ganze Netz rechnete): Karte „voll“ mit 147 Knoten 2 bis 3 ms statt 37 ms, Raster mit 600 Knoten 1,4 ms statt 431 ms, mit 1200 Knoten 7 ms statt 4,0 s.
